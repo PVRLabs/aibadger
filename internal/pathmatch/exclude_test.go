@@ -17,6 +17,8 @@ func TestMatchingContract(t *testing.T) {
 		{"src/generated", "src/generated/a.go", true}, {"src/generated", "other/src/generated/a.go", false},
 		{"**/*.min.js", "app.min.js", true}, {"**/*.min.js", "a/b/app.min.js", true},
 		{"a/**/b/**/c", "a/b/c", true}, {"a/**/b/**/c", "a/x/b/y/z/c/file", true},
+		{"a/**/**/c", "a/c/file", true}, {"a/**/**/c", "a/b/d", false},
+		{"a/b/c", "a/b", false},
 		{"a/*/c", "a/c", false}, {"a/*/c", "a/b/c", true}, {"a/*/c", "a/b/d/c", false},
 		{"*.csv", "a/data.csv/child", true}, {"**", "anything", true},
 		{"日本 語", "a/日本 語/file", true}, {"a'b $();&{}!", "a'b $();&{}!/file", true},

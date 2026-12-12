@@ -862,7 +862,7 @@ func (n *NodeDetector) scanSourceRoot(sr *model.SourceRoot, projectRoot string) 
 		sr.Packages = append(sr.Packages, *pkg)
 	}
 	sort.Slice(sr.Packages, func(i, j int) bool {
-		return packageSortKey(sr.Packages[i]) < packageSortKey(sr.Packages[j])
+		return packageLess(sr.Packages[i], sr.Packages[j])
 	})
 }
 

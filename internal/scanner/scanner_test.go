@@ -1424,3 +1424,68 @@ func resourceRootsHaveTopFile(sourceRoots []model.SourceRoot, path string) bool 
 	}
 	return false
 }
+
+func TestDeduplicateTopologyTopFileWinsAcrossModules(t *testing.T) {
+	shared := model.FileSummary{Name: "shared.go", Path: "shared.go", Size: 7, Kind: model.FileKindSource}
+	owner := func(path string, pkg model.Package) model.Module {
+		return model.Module{Path: path, FileCount: 1, TotalBytes: 7, SourceRoots: []model.SourceRoot{{FileCount: 1, Packages: []model.Package{pkg}}}}
+	}
+	aux := shared
+	aux.Path = "./shared.go"
+	topology := model.ProjectTopology{Modules: []model.Module{
+		owner("a", model.Package{FileCount: 1, AuxFiles: []model.FileSummary{aux}}),
+		owner("b", model.Package{FileCount: 1, TopFiles: []model.FileSummary{{}, shared}}),
+	}}
+	deduplicateTopologyFiles(&topology)
+	loser, winner := topology.Modules[0], topology.Modules[1]
+	if loser.FileCount != 0 || loser.TotalBytes != 0 || len(loser.SourceRoots) != 0 {
+		t.Fatalf("duplicate owner retained data: %+v", loser)
+	}
+	if winner.FileCount != 1 || winner.TotalBytes != 7 || !reflect.DeepEqual(winner.TopFiles, []model.FileSummary{shared}) {
+		t.Fatalf("unexpected winner: %+v", winner)
+	}
+}
+
+func TestDominantLanguagePositiveMaximum(t *testing.T) {
+	for _, tc := range []struct {
+		weights map[string]int64
+		want    string
+	}{
+		{nil, ""}, {map[string]int64{"Go": 0, "Java": -1}, ""},
+		{map[string]int64{"Python": 3, "Go": 3, "C": 1}, "Go"},
+		{map[string]int64{"Go": 3, "Python": 3}, "Go"},
+	} {
+		if got := dominantLanguage(tc.weights); got != tc.want {
+			t.Errorf("dominantLanguage(%v) = %q, want %q", tc.weights, got, tc.want)
+		}
+	}
+}
+
+func TestSortTopologySingleModuleNestedOrder(t *testing.T) {
+	files := []model.FileSummary{
+		{Name: "small.py", Kind: model.FileKindAsset, Path: "a", Size: 1},
+		{Name: "last.py", Kind: model.FileKindAsset, Path: "z", Size: 2},
+		{Name: "first.py", Kind: model.FileKindAsset, Path: "a", Size: 2},
+		{Name: "second.py", Kind: model.FileKindAsset, Path: "a", Size: 2},
+		{Name: "conftest.py", Kind: model.FileKindBinary, Path: "z", Size: 1},
+	}
+	want := []model.FileSummary{files[4], files[2], files[3], files[1], files[0]}
+	topology := model.ProjectTopology{Modules: []model.Module{{Language: "Python", TopFiles: append([]model.FileSummary(nil), files...), SourceRoots: []model.SourceRoot{
+		{Path: "src2"}, {Path: "src", Role: "Z"}, {Path: "src", Role: "A", Packages: []model.Package{
+			{Path: "ab"}, {Path: "a", Name: "z"}, {Path: "a", Name: "a"}, {AuxFiles: files},
+		}},
+	}}}}
+	sortTopology(&topology)
+	m := topology.Modules[0]
+	roots := m.SourceRoots
+	if roots[0].Role != "A" || roots[1].Role != "Z" || roots[2].Path != "src2" {
+		t.Fatalf("root order: %+v", roots)
+	}
+	pkgs := roots[0].Packages
+	if pkgs[0].Path != "" || pkgs[1].Name != "a" || pkgs[2].Name != "z" || pkgs[3].Path != "ab" {
+		t.Fatalf("package order: %+v", pkgs)
+	}
+	if !reflect.DeepEqual(m.TopFiles, want) || !reflect.DeepEqual(pkgs[0].AuxFiles, want) {
+		t.Fatalf("file order: top=%v aux=%v", m.TopFiles, pkgs[0].AuxFiles)
+	}
+}

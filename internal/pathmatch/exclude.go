@@ -55,9 +55,10 @@ func Matches(patterns []string, name string) bool {
 func matchExcludeComponents(pattern, name []string) bool {
 	// Dynamic programming bounds repeated ** matching to O(pattern * path).
 	matched := make([]bool, len(name)+1)
+	next := make([]bool, len(name)+1)
 	matched[0] = true
 	for _, component := range pattern {
-		next := make([]bool, len(name)+1)
+		clear(next)
 		if component == "**" {
 			next[0] = matched[0]
 			for j := 1; j <= len(name); j++ {
@@ -70,7 +71,7 @@ func matchExcludeComponents(pattern, name []string) bool {
 				}
 			}
 		}
-		matched = next
+		matched, next = next, matched
 	}
 	for _, prefix := range matched[1:] {
 		if prefix {

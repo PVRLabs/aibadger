@@ -9,33 +9,35 @@ import (
 )
 
 func sortTopology(t *model.ProjectTopology) {
-	type keyedModule struct {
-		module model.Module
-		key    string
-	}
-	keyed := make([]keyedModule, len(t.Modules))
-	for idx, module := range t.Modules {
-		keyed[idx] = keyedModule{
-			module: module,
-			key:    moduleSortKey(module) + "\x00" + stableModuleContentIdentity(module, false),
+	if len(t.Modules) > 1 {
+		type keyedModule struct {
+			module model.Module
+			key    string
 		}
-	}
-	sort.SliceStable(keyed, func(i, j int) bool {
-		return keyed[i].key < keyed[j].key
-	})
-	for idx := range keyed {
-		t.Modules[idx] = keyed[idx].module
+		keyed := make([]keyedModule, len(t.Modules))
+		for idx, module := range t.Modules {
+			keyed[idx] = keyedModule{
+				module: module,
+				key:    moduleSortKey(module) + "\x00" + stableModuleContentIdentity(module, false),
+			}
+		}
+		sort.SliceStable(keyed, func(i, j int) bool {
+			return keyed[i].key < keyed[j].key
+		})
+		for idx := range keyed {
+			t.Modules[idx] = keyed[idx].module
+		}
 	}
 	for moduleIdx := range t.Modules {
 		module := &t.Modules[moduleIdx]
 		sortModuleFileSummaries(module)
 		sort.SliceStable(module.SourceRoots, func(i, j int) bool {
-			return sourceRootSortKey(module.SourceRoots[i]) < sourceRootSortKey(module.SourceRoots[j])
+			return sourceRootLess(module.SourceRoots[i], module.SourceRoots[j])
 		})
 		for sourceRootIdx := range module.SourceRoots {
 			sourceRoot := &module.SourceRoots[sourceRootIdx]
 			sort.SliceStable(sourceRoot.Packages, func(i, j int) bool {
-				return packageSortKey(sourceRoot.Packages[i]) < packageSortKey(sourceRoot.Packages[j])
+				return packageLess(sourceRoot.Packages[i], sourceRoot.Packages[j])
 			})
 			for packageIdx := range sourceRoot.Packages {
 				sortPackageFileSummaries(module, sourceRoot, &sourceRoot.Packages[packageIdx])
@@ -49,12 +51,18 @@ func moduleSortKey(module model.Module) string {
 	return module.Path + "\x00" + module.Name + "\x00" + module.Language
 }
 
-func sourceRootSortKey(sourceRoot model.SourceRoot) string {
-	return sourceRoot.Path + "\x00" + sourceRoot.Role
+func sourceRootLess(a, b model.SourceRoot) bool {
+	if a.Path != b.Path {
+		return a.Path < b.Path
+	}
+	return a.Role < b.Role
 }
 
-func packageSortKey(pkg model.Package) string {
-	return pkg.Path + "\x00" + pkg.Name
+func packageLess(a, b model.Package) bool {
+	if a.Path != b.Path {
+		return a.Path < b.Path
+	}
+	return a.Name < b.Name
 }
 
 func sortModuleFileSummaries(module *model.Module) {
@@ -138,8 +146,9 @@ func sortFileSummaries(files []model.FileSummary) {
 
 func sortPythonFileSummaries(files []model.FileSummary) {
 	sort.SliceStable(files, func(i, j int) bool {
-		if pythonFileRank(files[i].Name) != pythonFileRank(files[j].Name) {
-			return pythonFileRank(files[i].Name) < pythonFileRank(files[j].Name)
+		ri, rj := pythonFileRank(files[i].Name), pythonFileRank(files[j].Name)
+		if ri != rj {
+			return ri < rj
 		}
 		if files[i].Size == files[j].Size {
 			return files[i].Path < files[j].Path
@@ -164,8 +173,9 @@ func sortNodeRootFileSummaries(files []model.FileSummary) {
 
 func sortAuxFileSummaries(files []model.FileSummary) {
 	sort.SliceStable(files, func(i, j int) bool {
-		if auxFileKindRank(files[i].Kind) != auxFileKindRank(files[j].Kind) {
-			return auxFileKindRank(files[i].Kind) < auxFileKindRank(files[j].Kind)
+		ri, rj := auxFileKindRank(files[i].Kind), auxFileKindRank(files[j].Kind)
+		if ri != rj {
+			return ri < rj
 		}
 		if files[i].Size == files[j].Size {
 			return files[i].Path < files[j].Path

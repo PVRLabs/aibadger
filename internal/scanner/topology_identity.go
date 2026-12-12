@@ -34,12 +34,12 @@ func stableModuleContentIdentity(module model.Module, excludeEnrichment bool) st
 			rootCopy.Packages[idx] = pkgCopy
 		}
 		sort.Slice(rootCopy.Packages, func(i, j int) bool {
-			return packageSortKey(rootCopy.Packages[i]) < packageSortKey(rootCopy.Packages[j])
+			return packageLess(rootCopy.Packages[i], rootCopy.Packages[j])
 		})
 		stable.SourceRoots = append(stable.SourceRoots, rootCopy)
 	}
 	sort.Slice(stable.SourceRoots, func(i, j int) bool {
-		return sourceRootSortKey(stable.SourceRoots[i]) < sourceRootSortKey(stable.SourceRoots[j])
+		return sourceRootLess(stable.SourceRoots[i], stable.SourceRoots[j])
 	})
 	encoded, _ := json.Marshal(stable)
 	return string(encoded)

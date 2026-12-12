@@ -201,21 +201,11 @@ func sortedLanguages(languageSet map[string]bool, primary string) []string {
 }
 
 func dominantLanguage(weights map[string]int64) string {
-	if len(weights) == 0 {
-		return ""
-	}
-	languages := make([]string, 0, len(weights))
-	for lang := range weights {
-		languages = append(languages, lang)
-	}
-	sort.Strings(languages)
-
-	primary := ""
+	var primary string
 	var maxWeight int64
-	for _, lang := range languages {
-		if weights[lang] > maxWeight {
-			maxWeight = weights[lang]
-			primary = lang
+	for lang, weight := range weights {
+		if weight > maxWeight || (weight > 0 && weight == maxWeight && lang < primary) {
+			primary, maxWeight = lang, weight
 		}
 	}
 	return primary

@@ -30,10 +30,6 @@ func newCodexPickerModel(sessions []sessionimport.Summary, location *time.Locati
 	return codexPickerModel{agent: "Codex", sessions: sessions, location: location, width: 80, height: pickerMaxHeight}
 }
 
-func runCodexPicker(sessions []sessionimport.Summary, input io.Reader, output io.Writer, location *time.Location) (string, error) {
-	return runSessionPicker("Codex", sessions, input, output, location)
-}
-
 func runSessionPicker(agent string, sessions []sessionimport.Summary, input io.Reader, output io.Writer, location *time.Location) (string, error) {
 	model := newCodexPickerModel(sessions, location)
 	model.agent = agent

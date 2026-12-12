@@ -248,15 +248,6 @@ func writeUntrackedFile(t *testing.T, dir, path, contents string) {
 	writeTrackedFile(t, dir, path, contents)
 }
 
-func commitTrackedFile(t *testing.T, dir, path, contents, message string) string {
-	t.Helper()
-
-	writeTrackedFile(t, dir, path, contents)
-	runGitCmd(t, dir, "add", path)
-	runGitCmd(t, dir, "commit", "-m", message)
-	return strings.TrimSpace(runGitCmd(t, dir, "rev-parse", "HEAD"))
-}
-
 func setFileModTime(t *testing.T, path string, modTime time.Time) {
 	t.Helper()
 

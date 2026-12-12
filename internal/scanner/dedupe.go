@@ -23,7 +23,6 @@ type topologyFileCandidate struct {
 	packagePath      string
 	inTopFiles       bool
 	priority         int
-	normalizedID     string
 }
 
 // Deduplicate surfaced file summaries by repo-relative path, then rebuild ownership rollups.
@@ -38,59 +37,18 @@ func deduplicateTopologyFiles(t *model.ProjectTopology, topLimits ...int) {
 func deduplicateTopologyFilesWithLimits(t *model.ProjectTopology, topLimit int, genericFallback bool) {
 	winners := make(map[string]topologyFileCandidate)
 	candidateGroups := make(map[string][]topologyFileCandidate)
-	moduleIdentities := make([]string, len(t.Modules))
-	for moduleIdx := range t.Modules {
-		moduleIdentities[moduleIdx] = stableModuleContentIdentity(t.Modules[moduleIdx], true)
-	}
-
 	for moduleIdx := range t.Modules {
 		module := &t.Modules[moduleIdx]
-		moduleIdentity := moduleIdentities[moduleIdx]
+		moduleIdentity := stableModuleContentIdentity(*module, true)
 		for sourceRootIdx := range module.SourceRoots {
 			sourceRoot := &module.SourceRoots[sourceRootIdx]
 			for packageIdx := range sourceRoot.Packages {
 				pkg := &sourceRoot.Packages[packageIdx]
 				for _, file := range pkg.TopFiles {
-					recordTopologyFileCandidate(winners, moduleIdx, moduleIdentity, module, sourceRoot, pkg, file, true)
-					normalizedPath := normalizeTopologyFilePath(file.Path)
-					if normalizedPath != "" {
-						candidateGroups[normalizedPath] = append(candidateGroups[normalizedPath], topologyFileCandidate{
-							supplementalHTML: sourceRoot.SupplementalHTML,
-							summary:          file,
-							moduleIndex:      moduleIdx,
-							moduleIndexed:    true,
-							moduleIdentity:   moduleIdentity,
-							modulePath:       module.Path,
-							moduleName:       module.Name,
-							moduleLang:       module.Language,
-							sourceRoot:       sourceRoot.Path,
-							sourceRole:       sourceRoot.Role,
-							packagePath:      pkg.Path,
-							inTopFiles:       true,
-							priority:         topologyFilePriority(file),
-						})
-					}
+					recordTopologyFileCandidate(winners, candidateGroups, moduleIdx, moduleIdentity, module, sourceRoot, pkg, file, true)
 				}
 				for _, file := range pkg.AuxFiles {
-					recordTopologyFileCandidate(winners, moduleIdx, moduleIdentity, module, sourceRoot, pkg, file, false)
-					normalizedPath := normalizeTopologyFilePath(file.Path)
-					if normalizedPath != "" {
-						candidateGroups[normalizedPath] = append(candidateGroups[normalizedPath], topologyFileCandidate{
-							supplementalHTML: sourceRoot.SupplementalHTML,
-							summary:          file,
-							moduleIndex:      moduleIdx,
-							moduleIndexed:    true,
-							moduleIdentity:   moduleIdentity,
-							modulePath:       module.Path,
-							moduleName:       module.Name,
-							moduleLang:       module.Language,
-							sourceRoot:       sourceRoot.Path,
-							sourceRole:       sourceRoot.Role,
-							packagePath:      pkg.Path,
-							inTopFiles:       false,
-							priority:         topologyFilePriority(file),
-						})
-					}
+					recordTopologyFileCandidate(winners, candidateGroups, moduleIdx, moduleIdentity, module, sourceRoot, pkg, file, false)
 				}
 			}
 		}
@@ -242,11 +200,7 @@ func addTopologyPackageTopFile(files []model.FileSummary, file model.FileSummary
 		return addCSharpTopFile(files, file, limit)
 	}
 	if usesGenericRanking(module) {
-		genericLimit := maxGenericPackageFiles
-		if len(genericLimits) > 0 && genericLimits[0] > 0 {
-			genericLimit = genericLimits[0]
-		}
-		return addGenericTopFile(files, file, genericLimit)
+		return addGenericTopFile(files, file, maxGenericPackageFiles)
 	}
 	return addTopFile(files, file, limit)
 }
@@ -262,7 +216,7 @@ func usesGenericRanking(module *model.Module) bool {
 	return module != nil && (module.Language == "Generic" || module.Coverage)
 }
 
-func recordTopologyFileCandidate(winners map[string]topologyFileCandidate, moduleIndex int, moduleIdentity string, module *model.Module, sourceRoot *model.SourceRoot, pkg *model.Package, file model.FileSummary, inTopFiles bool) {
+func recordTopologyFileCandidate(winners map[string]topologyFileCandidate, candidateGroups map[string][]topologyFileCandidate, moduleIndex int, moduleIdentity string, module *model.Module, sourceRoot *model.SourceRoot, pkg *model.Package, file model.FileSummary, inTopFiles bool) {
 	normalizedPath := normalizeTopologyFilePath(file.Path)
 	if normalizedPath == "" {
 		return
@@ -282,9 +236,9 @@ func recordTopologyFileCandidate(winners map[string]topologyFileCandidate, modul
 		packagePath:      pkg.Path,
 		inTopFiles:       inTopFiles,
 		priority:         topologyFilePriority(file),
-		normalizedID:     normalizedPath,
 	}
 
+	candidateGroups[normalizedPath] = append(candidateGroups[normalizedPath], candidate)
 	current, exists := winners[normalizedPath]
 	if !exists || shouldReplaceTopologyFileCandidate(current, candidate) {
 		winners[normalizedPath] = candidate

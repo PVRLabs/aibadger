@@ -4,6 +4,11 @@ Notable user-facing changes to Badger are documented here.
 
 ## Unreleased
 
+## [v0.9.2] - 2026-12-13
+
+- Improved project topology ordering and exclusion matching for more consistent
+  code maps.
+
 ## [v0.9.1] - 2026-11-23
 
 - Updated release builds to Go 1.27.4 for runtime, compiler, and security

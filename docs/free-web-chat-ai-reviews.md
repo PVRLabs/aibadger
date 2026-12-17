@@ -31,7 +31,7 @@ prompt, press **D** to save `badger-prompt.txt` in Downloads or copy the request
 to the clipboard. Each successful save overwrites the previous file at that
 path. See the [CLI delivery options](usage.md#step-4-copy-optional-supplemental-context).
 
-![AI Badger CLI showing the repository scan, review context, privacy notice, 6 KB prompt size, and D shortcut to save to Downloads](images/cli-review-delivery.webp)
+<img src="images/cli-review-delivery.webp" alt="AI Badger CLI showing the repository scan, review context, privacy notice, 6 KB prompt size, and D shortcut to save to Downloads" width="700">
 
 *In the CLI, copy the generated review prompt or save it to Downloads for upload.*
 
@@ -57,7 +57,7 @@ Downloads to start the review. If the AI requests more context, follow
 In remote or web sessions, use **Copy** where available and paste the request
 into your chat, or run `badger review` in a terminal with the CLI installed.
 
-![VS Code Source Control beside the AI Badger Deep Review panel with an optional guidance field](https://raw.githubusercontent.com/PVRLabs/aibadger-vscode/main/media/ai-badger-vscode-deep-review.jpg)
+<img src="https://raw.githubusercontent.com/PVRLabs/aibadger-vscode/main/media/ai-badger-vscode-deep-review.jpg" alt="VS Code Source Control beside the AI Badger Deep Review panel with an optional guidance field" width="700">
 
 *Use the guidance field in Deep Review to tell the reviewer what to focus on.*
 

@@ -48,6 +48,8 @@ No Homebrew? See the [curl installer and other installation options](#install).
 
 Copy the prepared review request and paste it into your AI chat.
 
+[Free AI chat reviews](docs/free-web-chat-ai-reviews.md) - Compare free AI chats and learn how to upload large review requests.
+
 For repository exploration and design questions, see [the Map and Extract workflow](#how-it-works).
 
 ## Who it's for

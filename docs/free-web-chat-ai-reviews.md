@@ -13,9 +13,8 @@ findings to act on in your editor or coding agent. See the
    the chat provider. See [Badger’s privacy guide](privacy.md).
 2. Open a fresh chat for each review. Choose a reasoning mode if the chat offers
    one, such as **Think** in ChatGPT.
-3. Paste the request or attach it as a text file and ask the chat to follow
-   the review instructions inside. If the input box truncates or refuses the
-   paste, save the request as a text file and upload it. Uploading bypasses
+3. Attach the saved text file or paste the request into the chat. Ask the
+   chat to follow the review instructions inside. Attaching a file bypasses
    the paste box’s character limit. The uploaded text still counts toward the
    model’s context limit.
 4. If the request is close to the chat’s context limit, narrow the Badger
@@ -28,8 +27,9 @@ findings to act on in your editor or coding agent. See the
 ### Using the CLI
 
 Run `badger review` in your repository to prepare the request. At the copy
-prompt, copy it to the clipboard or press **D** to save it as
-`badger-prompt.txt` in Downloads. See the [CLI delivery options](usage.md#step-4-copy-optional-supplemental-context).
+prompt, press **D** to save `badger-prompt.txt` in Downloads or copy the request
+to the clipboard. Each successful save overwrites the previous file at that
+path. See the [CLI delivery options](usage.md#step-4-copy-optional-supplemental-context).
 
 ![AI Badger CLI showing the repository scan, review context, privacy notice, 6 KB prompt size, and D shortcut to save to Downloads](images/cli-review-delivery.webp)
 
@@ -37,14 +37,29 @@ prompt, copy it to the clipboard or press **D** to save it as
 
 ### Using VS Code
 
-Open **AI Badger: Deep Review**, add optional guidance, and select **Copy
-Review Prompt**. Paste the copied request into your chat, or paste it into a
-text file and attach that file. Saving directly to Downloads is coming soon.
-See the [VS Code Deep Review guide](https://github.com/PVRLabs/aibadger-vscode#deep-review).
+In a local VS Code desktop window, open **Source Control**. These three
+commands work with the extension alone.
 
-![VS Code Source Control and the AI Badger Deep Review panel with an optional guidance field and a Copy Review Prompt button](https://raw.githubusercontent.com/PVRLabs/aibadger-vscode/main/media/ai-badger-vscode-deep-review.jpg)
+| Scope | Where to find the command |
+| --- | --- |
+| Selected files | Select one or more changed Git files, right-click the selection, and choose **AI Badger: Save Selected Changes for Review**. |
+| One repository | Open the Git repository’s actions menu or right-click its **Changes** group and choose **AI Badger: Save All Changes for Review**. With a single repository, also check the Source Control title menu. |
+| All repositories with changes | Click the download icon immediately to the right of Copy in the workspace-level **CHANGES** toolbar, or choose **AI Badger: Save Workspace Changes for Review** in the Command Palette. |
 
-*Prepare a repository-aware review request directly from VS Code.*
+Attach `badger-prompt.txt` from Downloads to your chat. Each successful save
+overwrites that same file. See the [extension’s guide to saving review prompts](https://github.com/PVRLabs/aibadger-vscode#save-review-prompts-to-downloads).
+
+With the Badger CLI installed, open **AI Badger: Deep Review**, add optional
+guidance, and choose **Save to Downloads**. Attach `badger-prompt.txt` from
+Downloads to start the review. If the AI requests more context, follow
+[Continuing a review](#continuing-a-review). See the [Deep Review guide](https://github.com/PVRLabs/aibadger-vscode#deep-review).
+
+In remote or web sessions, use **Copy** where available and paste the request
+into your chat, or run `badger review` in a terminal with the CLI installed.
+
+![VS Code Source Control beside the AI Badger Deep Review panel with an optional guidance field](https://raw.githubusercontent.com/PVRLabs/aibadger-vscode/main/media/ai-badger-vscode-deep-review.jpg)
+
+*Use the guidance field in Deep Review to tell the reviewer what to focus on.*
 
 ## Free tiers and paid upgrades
 
@@ -74,6 +89,13 @@ Check **Settings → Usage** for your balance.
 
 ## Continuing a review
 
-If the reviewer asks for more context, send the supplemental prompt in the
-same conversation so the reviewer can refer to the original request. See
-[how to provide supplemental review context](usage.md#step-3-read-the-findings-or-request-more-context).
+Send supplemental context in the same conversation so the reviewer can refer
+to the original request.
+
+In VS Code Deep Review, paste the AI’s selector-only response into the panel
+and choose **Save to Downloads** again. This overwrites the initial
+`badger-prompt.txt` with the supplemental context. Attach the updated file
+to your next message. You can also choose **Continue Review** to copy the
+context and paste it into the chat.
+
+For the CLI, see [how to provide supplemental review context](usage.md#step-3-read-the-findings-or-request-more-context).

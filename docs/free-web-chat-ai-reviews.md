@@ -13,19 +13,38 @@ findings to act on in your editor or coding agent. See the
    the chat provider. See [Badger’s privacy guide](privacy.md).
 2. Open a fresh chat for each review. Choose a reasoning mode if the chat offers
    one, such as **Think** in ChatGPT.
-3. Paste the request. If the input box truncates it or refuses the paste,
-   choose **Downloads** in Badger’s delivery menu. Badger saves the complete
-   request as `badger-prompt.txt` in your Downloads folder, ready to upload in
-   your browser. Attach the file and ask the chat to follow the review
-   instructions inside. Uploading bypasses the paste box’s character limit.
-   The uploaded text still counts toward the model’s context limit. See
-   [delivery options](usage.md#step-4-copy-optional-supplemental-context).
+3. Paste the request or attach it as a text file and ask the chat to follow
+   the review instructions inside. If the input box truncates or refuses the
+   paste, save the request as a text file and upload it. Uploading bypasses
+   the paste box’s character limit. The uploaded text still counts toward the
+   model’s context limit.
 4. If the request is close to the chat’s context limit, narrow the Badger
    selection to the files or commits relevant to the review. Leave room for
    the answer and any follow-up. Attached text still uses context.
 5. If you hit a usage limit, spread reviews across reset windows or try another
    chat. Fresh chats keep earlier reviews out of the history the model has to
    process.
+
+### Using the CLI
+
+Run `badger review` in your repository to prepare the request. At the copy
+prompt, copy it to the clipboard or press **D** to save it as
+`badger-prompt.txt` in Downloads. See the [CLI delivery options](usage.md#step-4-copy-optional-supplemental-context).
+
+![AI Badger CLI showing the repository scan, review context, privacy notice, 6 KB prompt size, and D shortcut to save to Downloads](images/cli-review-delivery.webp)
+
+*In the CLI, copy the generated review prompt or save it to Downloads for upload.*
+
+### Using VS Code
+
+Open **AI Badger: Deep Review**, add optional guidance, and select **Copy
+Review Prompt**. Paste the copied request into your chat, or paste it into a
+text file and attach that file. Saving directly to Downloads is coming soon.
+See the [VS Code Deep Review guide](https://github.com/PVRLabs/aibadger-vscode#deep-review).
+
+![VS Code Source Control and the AI Badger Deep Review panel with an optional guidance field and a Copy Review Prompt button](https://raw.githubusercontent.com/PVRLabs/aibadger-vscode/main/media/ai-badger-vscode-deep-review.jpg)
+
+*Prepare a repository-aware review request directly from VS Code.*
 
 ## Free tiers and paid upgrades
 

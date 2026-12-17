@@ -40,6 +40,9 @@ status for files represented by the diff only, any eligible supporting file
 context that fits, and compact project topology. Copy it and paste it into your
 AI chat (Claude, ChatGPT, Gemini, etc.).
 
+See [Use free web chats for AI Badger reviews](free-web-chat-ai-reviews.md)
+for upload options, context limits, and paid upgrades.
+
 > [!NOTE]
 > Nothing is copied until you confirm the clipboard action. Binary, sensitive,
 > deleted, oversized, unavailable, and budget-excluded files remain diff-only

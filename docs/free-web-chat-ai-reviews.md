@@ -5,6 +5,8 @@ context. Send it to a web chat for an independent review, then decide which
 findings to act on in your editor or coding agent. See the
 [review workflow](usage.md#walkthrough).
 
+**Want to see AI Badger in action first?** [Try the interactive demo](https://pvrlabs.xyz/aibadger/demo.html) to explore how Badger prepares repository context for an AI chat.
+
 ## Run a review
 
 1. Prepare the Badger request and check that you can share its contents with

@@ -331,6 +331,7 @@ func startupGoalAttachments(attachmentsIn []startup.Attachment) []goalAttachment
 		var converted goalAttachment
 		if kind == goalAttachmentReview {
 			converted = newGoalReviewAttachment(source, attachment.Text, attachment.FilesChanged, attachment.Additions, attachment.Deletions, attachment.SensitivePaths)
+			converted.ReviewPaths = append([]string(nil), attachment.ReviewPaths...)
 		} else if kind == goalAttachmentText {
 			converted = newGoalTextAttachment(source, attachment.Text)
 		} else {

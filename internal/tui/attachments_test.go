@@ -334,34 +334,31 @@ func TestGoalAttachmentDiffPreviewCapsSourceBytes(t *testing.T) {
 	}
 }
 
-func TestReviewAttachmentPreviewShowsEmbeddedGitDiff(t *testing.T) {
-	attachment := newGoalAttachment(goalAttachmentReview, "review context", strings.Join([]string{
-		"Review the following change.",
-		"",
-		"[FILE CONTEXT STATUS]",
-		"- app.go — diff only: deleted",
-		"",
-		"Diff:",
-		"```diff",
-		"diff --git a/app.go b/app.go",
-		"index 1111111..2222222 100644",
-		"--- a/app.go",
-		"+++ b/app.go",
-		"@@ -1 +1 @@",
-		"-old",
-		"+new",
-		"```",
-	}, "\n"), 1, 1, 1)
-
-	got := attachment.previewLines()
-	want := []string{
-		"diff --git a/app.go b/app.go",
-		"index 1111111..2222222 100644",
-		"--- a/app.go",
-		"…",
-	}
+func TestReviewAttachmentPreviewShowsUpToFivePaths(t *testing.T) {
+	attachments := startupGoalAttachments([]startup.Attachment{{
+		Type:        "review context",
+		Text:        "Diff content",
+		ReviewPaths: []string{"app.go", "app_test.go", "docs/README.md", "go.mod", "go.sum", "untracked.txt"},
+	}})
+	got := attachments[0].previewLines()
+	want := []string{"app.go", "app_test.go", "docs/README.md", "go.mod", "go.sum", "… 1 more"}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("previewLines() = %#v, want %#v", got, want)
+	}
+}
+
+func TestReviewAttachmentPreviewPreservesFilename(t *testing.T) {
+	const filename = "測試.go"
+	attachment := goalAttachment{
+		Type:        goalAttachmentReview,
+		ReviewPaths: []string{"internal/" + strings.Repeat("界/", 40) + filename},
+	}
+	got := attachment.previewLines()[0]
+	if !strings.HasPrefix(got, "internal/") || !strings.HasSuffix(got, "…"+filename) {
+		t.Fatalf("preview path = %q, want directory prefix and full filename", got)
+	}
+	if width := runewidth.StringWidth(got); width > goalAttachmentPreviewLineWidth {
+		t.Fatalf("preview width = %d, want at most %d", width, goalAttachmentPreviewLineWidth)
 	}
 }
 

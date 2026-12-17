@@ -39,9 +39,10 @@ const (
 )
 
 const (
-	goalAttachmentPreviewMaxLines     = 3
-	goalAttachmentPreviewLineWidth    = 76
-	goalAttachmentDiffPreviewMaxBytes = 500
+	goalAttachmentPreviewMaxLines       = 3
+	goalAttachmentReviewPreviewMaxPaths = 5
+	goalAttachmentPreviewLineWidth      = 76
+	goalAttachmentDiffPreviewMaxBytes   = 500
 )
 
 type goalAttachment struct {
@@ -55,6 +56,7 @@ type goalAttachment struct {
 	Additions       int
 	Deletions       int
 	SensitivePaths  []string
+	ReviewPaths     []string
 	reviewGenerated bool
 }
 
@@ -332,11 +334,7 @@ func (attachment goalAttachment) previewLines() []string {
 	switch attachment.Type {
 	case goalAttachmentText:
 	case goalAttachmentReview:
-		text = reviewAttachmentDiff(attachment.Text)
-		if text == "" {
-			return nil
-		}
-		fallthrough
+		return attachment.reviewPreviewLines()
 	case goalAttachmentGitDiff:
 		var capped bool
 		text, capped = firstValidUTF8Bytes(text, goalAttachmentDiffPreviewMaxBytes)
@@ -352,17 +350,32 @@ func (attachment goalAttachment) previewLines() []string {
 	return truncateGoalAttachmentPreviewLines(lines, truncated)
 }
 
-func reviewAttachmentDiff(text string) string {
-	const startMarker = "\nDiff:\n```diff\n"
-	start := strings.Index(text, startMarker)
-	if start < 0 {
-		return ""
+func (attachment goalAttachment) reviewPreviewLines() []string {
+	pathCount := len(attachment.ReviewPaths)
+	shown := min(pathCount, goalAttachmentReviewPreviewMaxPaths)
+	lines := make([]string, 0, shown+1)
+	for _, path := range attachment.ReviewPaths[:shown] {
+		lines = append(lines, truncateReviewPreviewPath(path))
 	}
-	text = text[start+len(startMarker):]
-	if end := strings.Index(text, "\n```\n"); end >= 0 {
-		text = text[:end]
+	if shown < pathCount {
+		lines = append(lines, fmt.Sprintf("… %d more", pathCount-shown))
 	}
-	return text
+	return lines
+}
+
+func truncateReviewPreviewPath(path string) string {
+	const width = goalAttachmentPreviewLineWidth
+	if runewidth.StringWidth(path) <= width {
+		return path
+	}
+
+	filenameStart := strings.LastIndexByte(path, '/') + 1
+	filename := path[filenameStart:]
+	filenameWidth := runewidth.StringWidth(filename)
+	if filenameWidth >= width {
+		return runewidth.TruncatePrefix(filename, width, "…")
+	}
+	return runewidth.Truncate(path[:filenameStart], width-filenameWidth, "…") + filename
 }
 
 func previewContentLines(text string) ([]string, bool) {

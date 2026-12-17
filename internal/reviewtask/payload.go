@@ -275,6 +275,13 @@ func maximumInteractivePayloadBudget(maxPromptBytes int) int {
 func initialPayloadStartupContext(payload InitialReviewPayload) startup.Context {
 	contextPrompt := repositoryMarker(payload.RepositoryLabel) + renderReviewContext(payload.ChangeSet, payload.Files, payload.MaxFileBytes)
 	additions, deletions := reviewPatchStats(payload.ChangeSet.Changes)
+	paths := make([]string, 0, len(payload.ChangeSet.Changes)+len(payload.ChangeSet.UntrackedPaths))
+	for _, change := range payload.ChangeSet.Changes {
+		paths = append(paths, escapeReviewPath(change.Path))
+	}
+	for _, path := range payload.ChangeSet.UntrackedPaths {
+		paths = append(paths, escapeReviewPath(path))
+	}
 	return startup.Context{
 		ReviewMode:            payload.ChangeSet.Mode.String(),
 		ReviewRef:             payload.ChangeSet.Ref,
@@ -288,7 +295,8 @@ func initialPayloadStartupContext(payload InitialReviewPayload) startup.Context 
 			Text:            contextPrompt,
 			SizeBytes:       int64(len(contextPrompt)),
 			Lines:           countReviewTextLines(contextPrompt),
-			FilesChanged:    len(payload.ChangeSet.Changes) + len(payload.ChangeSet.UntrackedPaths),
+			FilesChanged:    len(paths),
+			ReviewPaths:     paths,
 			Additions:       additions,
 			Deletions:       deletions,
 			ReviewGenerated: true,

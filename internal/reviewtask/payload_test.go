@@ -256,6 +256,31 @@ func TestBuildInitialReviewPayloadSelectedUntrackedUsesSameFilePolicy(t *testing
 	}
 }
 
+func TestReviewPayloadAttachmentPathsMatchFilesChanged(t *testing.T) {
+	set := oneModifiedChangeSet("app.go", "+package app")
+	set.UntrackedPaths = []string{"scratch/new.go"}
+	reader := func(string, int) ([]byte, stableFileOutcome) {
+		return []byte("package app\n"), stableFileOK
+	}
+	result := buildInitialReviewPayload("/unused", set, "", defaultReviewPayloadLimits, reader)
+	if result.Failure != PayloadFailureNone {
+		t.Fatalf("building review payload failed: %s", result.Failure)
+	}
+
+	ctx := initialPayloadStartupContext(result.Payload)
+	if len(ctx.Attachments) != 1 {
+		t.Fatalf("got %d attachments, want 1", len(ctx.Attachments))
+	}
+	attachment := ctx.Attachments[0]
+	want := []string{"app.go", "scratch/new.go"}
+	if !reflect.DeepEqual(attachment.ReviewPaths, want) {
+		t.Fatalf("ReviewPaths = %v, want %v", attachment.ReviewPaths, want)
+	}
+	if attachment.FilesChanged != len(attachment.ReviewPaths) {
+		t.Fatalf("FilesChanged = %d, want %d", attachment.FilesChanged, len(attachment.ReviewPaths))
+	}
+}
+
 func TestUntrackedFilePolicyExactOversizedBinaryAndUnstable(t *testing.T) {
 	set := ChangeSet{Mode: ModeDefault, UntrackedPaths: []string{"exact.go", "large.go", "data.bin", "unstable.go"}}
 	reader := func(path string, limit int) ([]byte, stableFileOutcome) {

@@ -29,6 +29,8 @@ type Attachment struct {
 	FilesChanged int
 	Additions    int
 	Deletions    int
+	// ReviewPaths contains display-safe paths from the prepared review scope.
+	ReviewPaths []string
 	// ReviewGenerated identifies context owned by the review builder. The TUI
 	// may replace these attachments when the user refreshes a review.
 	ReviewGenerated bool

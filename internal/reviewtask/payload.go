@@ -350,7 +350,7 @@ func sensitiveTrackedPaths(changes []Change) []string {
 
 func reviewPatchStats(changes []Change) (additions, deletions int) {
 	for _, change := range changes {
-		for _, line := range strings.Split(change.Patch, "\n") {
+		for line := range strings.SplitSeq(change.Patch, "\n") {
 			switch {
 			case strings.HasPrefix(line, "+") && !strings.HasPrefix(line, "+++"):
 				additions++
@@ -740,11 +740,6 @@ func renderFileContextStatusLine(file FileContext, maxFileBytes int) (string, bo
 }
 
 func fileContextStatusReason(status ContextStatus, maxFileBytes int) (string, bool) {
-	kib := maxFileBytes / 1024
-	limit := fmt.Sprintf("%d bytes", maxFileBytes)
-	if maxFileBytes%1024 == 0 {
-		limit = fmt.Sprintf("%d KiB", kib)
-	}
 	switch status {
 	case ContextIncluded, contextPending:
 		return "", false
@@ -757,7 +752,10 @@ func fileContextStatusReason(status ContextStatus, maxFileBytes int) (string, bo
 	case ContextSensitive:
 		return "sensitive file excluded from full-file context", true
 	case ContextOversized:
-		return fmt.Sprintf("file exceeds %s full-file limit", limit), true
+		if maxFileBytes%1024 == 0 {
+			return fmt.Sprintf("file exceeds %d KiB full-file limit", maxFileBytes/1024), true
+		}
+		return fmt.Sprintf("file exceeds %d bytes full-file limit", maxFileBytes), true
 	case ContextUnavailable, ContextChangedDuringRead:
 		return "full file unavailable", true
 	case ContextBudget:

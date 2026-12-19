@@ -910,3 +910,20 @@ func TestInteractiveCleanModesRetainScope(t *testing.T) {
 		}
 	}
 }
+
+func TestReviewPatchStats(t *testing.T) {
+	added, deleted := reviewPatchStats([]Change{
+		{},
+		{Patch: "--- a/foo\n+++ b/foo\n@@ hunk\n-old\n+new\n"},
+		{Patch: "+another\n context\n-last\n-no newline"},
+	})
+	if added != 2 || deleted != 3 {
+		t.Fatalf("got +%d -%d, want +2 -3", added, deleted)
+	}
+}
+
+func TestPendingFileStatusIsEmpty(t *testing.T) {
+	if got := renderFileContextStatus([]FileContext{{Status: contextPending}}, 1024); got != "" {
+		t.Fatalf("pending status = %q, want empty", got)
+	}
+}

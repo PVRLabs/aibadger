@@ -114,7 +114,7 @@ func parseRange(data []byte, skipFirst, skipLast bool) []message {
 		}
 	}
 	var out []message
-	for _, line := range bytes.Split(data, []byte{'\n'}) {
+	for line := range bytes.SplitSeq(data, []byte{'\n'}) {
 		if len(line) == 0 {
 			continue
 		}
@@ -213,36 +213,42 @@ func (s Source) Extract(id string, limits sessionimport.Limits) (sessionimport.C
 	if available < 64 {
 		return sessionimport.Conversation{}, fmt.Errorf("import output limit too small")
 	}
-	var selected []string
+	// Select the newest complete turns by byte length before copying any text.
+	first := len(ordered)
 	used := 0
-	outputClipped := false
-	for i := len(ordered) - 1; i >= 0; i-- {
-		piece := fmt.Sprintf("\n%s: %s\n", ordered[i].role, ordered[i].text)
-		if len(piece) > available-used {
-			outputClipped = true
-			if len(selected) == 0 {
-				prefix := "\n" + ordered[i].role + ": [earlier text omitted] "
-				piece = prefix + suffixUTF8(ordered[i].text, available-used-len(prefix)-1) + "\n"
-				selected = append(selected, piece)
-			}
+	for first > 0 {
+		row := ordered[first-1]
+		size := len(row.role) + len(row.text) + len("\n: \n")
+		if size > available-used {
 			break
 		}
-		selected = append(selected, piece)
-		used += len(piece)
-	}
-	if len(selected) == 0 {
-		return sessionimport.Conversation{}, sessionimport.ErrNoConversation
+		used += size
+		first--
 	}
 	var body strings.Builder
-	for i := len(selected) - 1; i >= 0; i-- {
-		body.WriteString(selected[i])
+	if first == len(ordered) {
+		// Even the newest turn needs clipping.
+		row := ordered[first-1]
+		prefix := "\n" + row.role + ": [earlier text omitted] "
+		body.WriteString(prefix)
+		body.WriteString(suffixUTF8(row.text, available-len(prefix)-1))
+		body.WriteByte('\n')
+	} else {
+		body.Grow(used)
+		for _, row := range ordered[first:] {
+			body.WriteByte('\n')
+			body.WriteString(row.role)
+			body.WriteString(": ")
+			body.WriteString(row.text)
+			body.WriteByte('\n')
+		}
 	}
-	truncated := sourceClipped || outputClipped
+	truncated := sourceClipped || first > 0
 	marker := ""
 	if truncated {
 		// Imported byte count describes the final attachment including metadata.
 		for n := 0; n < 3; n++ {
-			count := len(header) + len(body.String()) + len(marker)
+			count := len(header) + body.Len() + len(marker)
 			marker = fmt.Sprintf("[source bytes≈%d; imported bytes=%d; older context truncated]\n", stat.Size(), count)
 		}
 	}

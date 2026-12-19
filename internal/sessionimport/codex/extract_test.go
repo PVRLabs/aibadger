@@ -218,3 +218,33 @@ func TestIndependentHeadTailBoundaries(t *testing.T) {
 		t.Fatalf("joined fragments = %+v", joined)
 	}
 }
+
+func TestExtractTurnBudgetBoundaries(t *testing.T) {
+	const header = "Codex session " + idA + "\n"
+	const available = 80
+	const limit = len(header) + 160 + available
+	exact := strings.Repeat("x", available-len("\nuser: \n"))
+	const prefix = "\nuser: [earlier text omitted] "
+	for _, tc := range []struct {
+		name, data, want string
+		clipped          bool
+	}{
+		{"exact", user(exact), "\nuser: " + exact + "\n", false},
+		{"one byte over", user(exact + "y"), prefix + strings.Repeat("x", available-len(prefix)-2) + "y\n", true},
+		{"older turn omitted", user(exact) + user("latest"), "\nuser: latest\n", true},
+		{"unterminated last record", user("first") + "\ninvalid\n" + strings.TrimSuffix(user("last"), "\n"), "\nuser: first\n\nuser: last\n", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			data := tc.data
+			fixture(t, root, time.Date(2026, 9, 22, 0, 0, 0, 0, time.UTC), idA, root, data)
+			got, err := (Source{Root: root}).Extract(idA, sessionimport.Limits{MaxOutputBytes: limit})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.Truncated != tc.clipped || got.ImportedBytes != len(got.Text) || !strings.HasSuffix(got.Text, tc.want) || (!tc.clipped && got.Text != header+tc.want) {
+				t.Fatalf("unexpected conversation %+v, want body %q", got, tc.want)
+			}
+		})
+	}
+}

@@ -76,7 +76,10 @@ func parseRange(data []byte, skipFirst, skipLast bool) []message {
 		data = data[:at+1]
 	}
 	var out []message
-	for _, line := range bytes.Split(data, []byte{'\n'}) {
+	for line := range bytes.SplitSeq(data, []byte{'\n'}) {
+		if len(line) == 0 {
+			continue
+		}
 		var row record
 		if json.Unmarshal(line, &row) != nil {
 			continue
@@ -149,27 +152,37 @@ func (s Source) Extract(id string, limits sessionimport.Limits) (sessionimport.C
 	if available < 64 {
 		return sessionimport.Conversation{}, fmt.Errorf("import output limit too small")
 	}
-	var selected []string
+	// Select the newest complete turns by byte length before copying any text.
+	first := len(rows)
 	used := 0
-	outputClipped := false
-	for i := len(rows) - 1; i >= 0; i-- {
-		piece := fmt.Sprintf("\n%s: %s\n", rows[i].role, rows[i].text)
-		if len(piece) > available-used {
-			outputClipped = true
-			if len(selected) == 0 {
-				prefix := "\n" + rows[i].role + ": [earlier text omitted] "
-				selected = append(selected, prefix+suffixUTF8(rows[i].text, available-used-len(prefix)-1)+"\n")
-			}
+	for first > 0 {
+		row := rows[first-1]
+		size := len(row.role) + len(row.text) + len("\n: \n")
+		if size > available-used {
 			break
 		}
-		selected = append(selected, piece)
-		used += len(piece)
+		used += size
+		first--
 	}
 	var body strings.Builder
-	for i := len(selected) - 1; i >= 0; i-- {
-		body.WriteString(selected[i])
+	if first == len(rows) {
+		// Even the newest turn needs clipping.
+		row := rows[first-1]
+		prefix := "\n" + row.role + ": [earlier text omitted] "
+		body.WriteString(prefix)
+		body.WriteString(suffixUTF8(row.text, available-len(prefix)-1))
+		body.WriteByte('\n')
+	} else {
+		body.Grow(used)
+		for _, row := range rows[first:] {
+			body.WriteByte('\n')
+			body.WriteString(row.role)
+			body.WriteString(": ")
+			body.WriteString(row.text)
+			body.WriteByte('\n')
+		}
 	}
-	truncated := sourceClipped || outputClipped
+	truncated := sourceClipped || first > 0
 	marker := ""
 	if truncated {
 		for n := 0; n < 3; n++ {

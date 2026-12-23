@@ -35,6 +35,7 @@ type Change struct {
 // ChangeSet describes the authoritative diff scope without rendering a prompt
 // or reading optional complete-file content.
 type ChangeSet struct {
+	sourceCommit     string
 	Mode             Mode
 	Ref              string
 	SelectedPaths    []string
@@ -77,7 +78,7 @@ func buildChangeSet(root string, opts Options, buildPatch changePatchBuilder, di
 		return ChangeSet{}, err
 	}
 
-	baseArgs, err := changeDiffArgs(repoRoot, opts.Mode, strings.TrimSpace(opts.Ref))
+	baseArgs, sourceCommit, err := changeDiffArgs(repoRoot, opts.Mode, strings.TrimSpace(opts.Ref))
 	if err != nil {
 		return ChangeSet{}, err
 	}
@@ -100,7 +101,9 @@ func buildChangeSet(root string, opts Options, buildPatch changePatchBuilder, di
 		}
 	}
 
-	return assembleChangeSet(repoRoot, opts, baseArgs, metadata, untrackedPaths, untrackedOmitted, buildPatch)
+	set, err := assembleChangeSet(repoRoot, opts, baseArgs, metadata, untrackedPaths, untrackedOmitted, buildPatch)
+	set.sourceCommit = sourceCommit
+	return set, err
 }
 
 // assembleChangeSet converts already-discovered structured Git metadata into
@@ -237,20 +240,35 @@ func normalizeSelectedPaths(root string, paths []string) ([]string, error) {
 	return result, nil
 }
 
-func changeDiffArgs(root string, mode Mode, ref string) ([]string, error) {
+func changeDiffArgs(root string, mode Mode, ref string) ([]string, string, error) {
 	switch mode {
 	case ModeDefault:
 		base, err := defaultDiffBase(root)
-		return []string{"diff", "--no-ext-diff", "--binary", "-M", base}, err
+		return []string{"diff", "--no-ext-diff", "--binary", "-M", base}, "", err
 	case ModeStaged:
-		return []string{"diff", "--no-ext-diff", "--binary", "-M", "--cached"}, nil
+		return []string{"diff", "--no-ext-diff", "--binary", "-M", "--cached"}, "", nil
 	case ModeBranch:
 		base, err := runGit(root, "merge-base", "HEAD", ref)
-		return []string{"diff", "--no-ext-diff", "--binary", "-M", strings.TrimSpace(base), "HEAD"}, err
+		return []string{"diff", "--no-ext-diff", "--binary", "-M", strings.TrimSpace(base), "HEAD"}, "", err
 	case ModeCommit:
-		return []string{"show", "--no-ext-diff", "--format=", "--binary", "-M", ref}, nil
+		id, err := resolveCommit(root, ref)
+		return []string{"show", "--no-ext-diff", "--format=", "--binary", "-M", id}, id, err
+	case ModeRange:
+		a, b, _ := strings.Cut(ref, "..")
+		end, err := resolveCommit(root, b)
+		if err != nil {
+			return nil, "", err
+		}
+		if b == "HEAD" && strings.HasPrefix(a, "HEAD~") {
+			a = end + a[4:]
+		}
+		start, err := resolveCommit(root, a)
+		if err != nil {
+			return nil, "", fmt.Errorf("range %s: %w", ref, err)
+		}
+		return []string{"diff", "--no-ext-diff", "--binary", "-M", start, end}, end, nil
 	default:
-		return nil, fmt.Errorf("unknown review mode %d", mode)
+		return nil, "", fmt.Errorf("unknown review mode %d", mode)
 	}
 }
 

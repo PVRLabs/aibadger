@@ -394,7 +394,7 @@ func (m Model) viewHelp() string {
 		"",
 		"/help     - Show this help",
 		"/code     - Start code mode",
-		"/review   - Start review mode",
+		"/review   - Start review mode [hash | -N | A..B] [focus]",
 		"/design   - Start design mode",
 		"/followup - Start follow-up mode",
 		"/badge    - Support AI Badger on GitHub.",

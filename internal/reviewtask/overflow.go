@@ -54,6 +54,8 @@ func (overflow *PayloadOverflow) Message(opts Options) string {
 		command += " --staged"
 	case ModeBranch:
 		command += " --branch " + quoteReviewShellArg(opts.Ref)
+	case ModeRange:
+		command += " " + quoteReviewShellArg(opts.Ref)
 	case ModeCommit:
 		command += " --commit " + quoteReviewShellArg(opts.Ref)
 	}

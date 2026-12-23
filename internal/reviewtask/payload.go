@@ -173,13 +173,17 @@ func buildReviewPayloadFromChangeSet(root string, set ChangeSet, opts Options, i
 	if opts.MaxFileBytes > 0 {
 		limits.maxFileBytes = opts.MaxFileBytes
 	}
-	return buildInitialReviewPayloadWithScanLimits(root, set, strings.TrimSpace(opts.ExtraFocus), limits, opts.IncludeTopology, opts.MaxFilesPerDirectory, opts.MaxTopFilesPerPackage, includeReviewInstructions, readStableReviewFile, opts.DirectoryPolicy)
+	reader := readStableReviewFile
+	if set.sourceCommit != "" {
+		reader = committedFileReader(root, set.sourceCommit)
+	}
+	return buildInitialReviewPayloadWithScanLimits(root, set, strings.TrimSpace(opts.ExtraFocus), limits, opts.IncludeTopology, opts.MaxFilesPerDirectory, opts.MaxTopFilesPerPackage, includeReviewInstructions, reader, opts.DirectoryPolicy)
 }
 
 // BuildInteractiveContext prepares review context for editable TUI
 // startup. The generated context stays byte-for-byte intact in one raw
 // attachment; text entered in Goal is additional editable review guidance.
-// Clean and non-Git roots preserve the historical editable fallback.
+// Empty reviews allow manual input. Explicit commit and range errors propagate.
 func BuildInteractiveContext(root string, opts Options) (startup.Context, error) {
 	maxPromptBytes := opts.MaxPromptBytes
 	if maxPromptBytes == 0 {
@@ -191,7 +195,7 @@ func BuildInteractiveContext(root string, opts Options) (startup.Context, error)
 	}
 	set, err := BuildChangeSet(root, opts)
 	if err != nil {
-		if validateOptions(opts) == nil && !isGitRepository(root) {
+		if opts.Mode != ModeCommit && opts.Mode != ModeRange && validateOptions(opts) == nil && !isGitRepository(root) {
 			return fallbackStartupContext(opts, "This directory is not a git repository. The prompt is editable."), nil
 		}
 		return startup.Context{}, err
@@ -202,6 +206,9 @@ func BuildInteractiveContext(root string, opts Options) (startup.Context, error)
 		status := "No reviewable changes were detected. The prompt is editable."
 		if set.UntrackedOmitted > 0 {
 			status = fmt.Sprintf("No reviewable changes were available; %s could not be inspected. The prompt is editable.", untrackedFileCount(set.UntrackedOmitted))
+		}
+		if scope := set.scope(); scope != "" {
+			status = scope + ". " + status
 		}
 		return fallbackStartupContext(opts, status), nil
 	case PayloadFailureExcludedAll:
@@ -273,6 +280,10 @@ func maximumInteractivePayloadBudget(maxPromptBytes int) int {
 }
 
 func initialPayloadStartupContext(payload InitialReviewPayload) startup.Context {
+	status := "Loaded Git changes and supporting review context. Add optional guidance before submitting."
+	if scope := payload.ChangeSet.scope(); scope != "" {
+		status = "Loaded " + scope + ". Add optional guidance before submitting."
+	}
 	contextPrompt := repositoryMarker(payload.RepositoryLabel) + renderReviewContext(payload.ChangeSet, payload.Files, payload.MaxFileBytes)
 	additions, deletions := reviewPatchStats(payload.ChangeSet.Changes)
 	paths := make([]string, 0, len(payload.ChangeSet.Changes)+len(payload.ChangeSet.UntrackedPaths))
@@ -303,7 +314,7 @@ func initialPayloadStartupContext(payload InitialReviewPayload) startup.Context 
 			SensitivePaths:  sensitiveReviewPaths(payload.ChangeSet),
 		}},
 		Status: startup.Status{
-			Text:     "Loaded Git changes and supporting review context. Add optional guidance before submitting.",
+			Text:     status,
 			Severity: "success",
 		},
 	}
@@ -541,7 +552,7 @@ func suppressFileStatusesToFit(set ChangeSet, guidance string, files []FileConte
 	// When the complete status block disappears, renderReviewContext also
 	// trims the leading separator newline before the mandatory diff/path body.
 	statusBodySeparatorBytes := 1
-	if set.ExcludedChanges {
+	if set.ExcludedChanges || set.scope() != "" {
 		statusBodySeparatorBytes = 0
 	}
 	if statusBytes == 0 || renderedBytes-statusBytes-statusBodySeparatorBytes > limits.maxPayloadBytes {
@@ -632,8 +643,15 @@ func renderReviewPayload(set ChangeSet, guidance string, files []FileContext, ma
 
 func renderReviewContext(set ChangeSet, files []FileContext, maxFileBytes int) string {
 	var out strings.Builder
+	scope := set.scope()
 	if set.ExcludedChanges {
-		out.WriteString("Review scope: partial (excluded: " + strings.Join(set.ExcludePatterns, ", ") + ")\n")
+		if scope != "" {
+			scope += ", "
+		}
+		scope += "partial (excluded: " + strings.Join(set.ExcludePatterns, ", ") + ")"
+	}
+	if scope != "" {
+		out.WriteString("Review scope: " + scope + "\n")
 	}
 	if status := renderFileContextStatus(files, maxFileBytes); status != "" {
 		out.WriteString(status)
@@ -668,6 +686,8 @@ func renderReviewContext(set ChangeSet, files []FileContext, maxFileBytes int) s
 		}
 		if file.Untracked {
 			out.WriteString("\n[REVIEW CONTEXT: UNTRACKED WORKING-TREE ADDITION]\nPath: ")
+		} else if set.sourceCommit != "" {
+			out.WriteString("\n[REVIEW CONTEXT: COMMITTED FILE]\nPath: ")
 		} else {
 			out.WriteString("\n[REVIEW CONTEXT: CURRENT WORKING-TREE FILE]\nPath: ")
 		}

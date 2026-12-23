@@ -375,19 +375,35 @@ badger followup   # Follow-up focus — prompt seeds a short follow-up framing
 
 ### Review Options
 
-`badger review` accepts these flags to control the diff source:
+For committed changes, put the selector first and any review focus after it.
+The same selectors work in the TUI, for example `/review -3 Check error handling`.
+Use `--` before guidance that resembles a selector, as in
+`badger review -- abc1234 needs attention` or `/review -- main..HEAD`.
+If a commit or range cannot be resolved, the CLI reports an error and exits.
+The TUI keeps the current editor text and attachments.
 
 ```bash
-badger review                        # unstaged + staged tracked changes + untracked paths
-badger review --staged               # staged changes only
-badger review --branch <ref>         # changes since branching off <ref>
-badger review --commit <sha>         # a single commit
+badger review abc1234                # one commit, at least seven hex digits
+badger review -3 Check error handling
+badger review abc1234..def5678       # net changes between two commits
 ```
 
-The diff-source flags are mutually exclusive. When `--staged`, `--branch`, or `--commit` is used, working-tree untracked files are excluded.
-The fenced Git diff follows the selected mode and is authoritative. Optional
-complete supporting files are read from the current checkout, so they can be
-newer than a staged, branch, or commit diff.
+Use a positive count with `-N`. It follows first parents,
+so `-3` is equivalent to `HEAD~3..HEAD`. Both produce one cumulative diff.
+Changes reverted within the range disappear. Both endpoints must resolve
+to commits. Complete supporting files come from the ending commit or the
+single selected commit.
+
+```bash
+badger review                        # tracked changes and untracked paths
+badger review --staged               # staged changes only
+badger review --branch <ref>         # changes since branching off <ref>
+badger review --commit <ref>         # one commit, including symbolic refs like HEAD
+```
+
+Choose one selector or diff-source flag. Only default review includes
+untracked paths. The fenced Git diff is authoritative. Staged and branch
+reviews can include newer supporting files from the current checkout.
 
 For large backfills or other changes you want to leave out, repeat `--exclude`
 in any of these interactive review modes:
@@ -417,7 +433,7 @@ Default-mode discovered untracked candidates follow the same exclusions and
 retain the existing discovery bounds.
 
 Excluded changes will not be reviewed. Included Git patches stay complete.
-Only when patterns remove changes, the context includes one compact scope line,
+When patterns remove changes, the scope line includes the exclusions,
 for example `Review scope: partial (excluded: *.csv, archive/**)`. Patterns are
 shown in argument order, including repeats. Removing all reviewable changes
 returns an explicit error; an ordinarily clean repository keeps its editable

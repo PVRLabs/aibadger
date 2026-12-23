@@ -5687,3 +5687,72 @@ func TestReviewRefreshFromFallbackRetainsScope(t *testing.T) {
 		t.Fatalf("refresh attachments=%+v goal=%q", m.goalAttachments, m.goalInput.Value())
 	}
 }
+
+func TestReviewSelectorAndRefresh(t *testing.T) {
+	m := NewModel(t.TempDir(), DefaultConfig())
+	var calls []reviewtask.Options
+	m.prepareReviewContext = func(_ string, opts reviewtask.Options) (startup.Context, error) {
+		calls = append(calls, opts)
+		return preparedReviewStartupContext(), nil
+	}
+	m.goalInput.SetValue("/review -2 Check errors")
+	next, _ := m.submitGoal()
+	m = next.(Model)
+	m.handleKey(tea.KeyMsg{Type: tea.KeyCtrlR})
+	if len(calls) != 2 {
+		t.Fatalf("prepare calls = %d", len(calls))
+	}
+	restored := reviewOptionsFromStartup(startup.Context{ReviewMode: "range", ReviewRef: "HEAD~2..HEAD", ReviewExtraFocus: "Check errors"})
+	for _, o := range append(calls, restored) {
+		if o.Mode != reviewtask.ModeRange || o.Ref != "HEAD~2..HEAD" || o.ExtraFocus != "Check errors" {
+			t.Fatalf("%+v", o)
+		}
+	}
+}
+
+func TestReviewRefreshDeletedRef(t *testing.T) {
+	repo := newReviewRepo(t, "println(42)")
+	runReviewGitCmd(t, repo, "commit", "-am", "second")
+	runReviewGitCmd(t, repo, "branch", "target")
+	m := NewModel(repo, DefaultConfig())
+	m.goalInput.SetValue("/review HEAD~1..target")
+	next, _ := m.submitGoal()
+	m = next.(Model)
+	if len(m.goalAttachments) != 1 {
+		t.Fatalf("initial review: %s", m.status.text)
+	}
+	old := m.goalAttachments[0].Text
+	m.goalInput.SetValue("edited")
+	m.goalAttachments = append(m.goalAttachments, newGoalTextAttachment("user", "keep"))
+	runReviewGitCmd(t, repo, "branch", "-D", "target")
+	next, _ = m.handleKey(tea.KeyMsg{Type: tea.KeyCtrlR})
+	m = next.(Model)
+	if !strings.Contains(m.status.text, "Unable to refresh") || m.goalInput.Value() != "edited" || len(m.goalAttachments) != 2 || m.goalAttachments[0].Text != old || m.goalAttachments[1].Text != "keep" {
+		t.Fatalf("refresh: %s, attachments=%v", m.status.text, m.goalAttachments)
+	}
+}
+
+func TestReviewBadHashPreservesEditor(t *testing.T) {
+	m := NewModel(newReviewRepo(t, ""), DefaultConfig())
+	const command = "/review 0000000000000000000000000000000000000000"
+	m.goalInput.SetValue(command)
+	m.goalAttachments = []goalAttachment{newGoalTextAttachment("user", "keep")}
+	next, _ := m.submitGoal()
+	m = next.(Model)
+	if !strings.Contains(m.status.text, "Unable to prepare") || m.goalInput.Value() != command || len(m.goalAttachments) != 1 || m.goalAttachments[0].Text != "keep" {
+		t.Fatalf("%q %s %v", m.goalInput.Value(), m.status.text, m.goalAttachments)
+	}
+}
+
+func TestReviewLiteralGuidance(t *testing.T) {
+	for _, tc := range []struct{ input, want string }{{"Also... check errors", "Also... check errors"}, {"../api paths", "../api paths"}, {"-- main..HEAD", "main..HEAD"}, {"-- -7", "-7"}} {
+		m := NewModel(t.TempDir(), DefaultConfig())
+		m.prepareReviewContext = func(string, reviewtask.Options) (startup.Context, error) { return preparedReviewStartupContext(), nil }
+		m.goalInput.SetValue("/review " + tc.input)
+		next, _ := m.submitGoal()
+		opts := next.(Model).reviewOptions
+		if opts.Mode != reviewtask.ModeDefault || opts.ExtraFocus != tc.want {
+			t.Errorf("%q: %+v", tc.input, opts)
+		}
+	}
+}

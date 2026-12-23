@@ -27,6 +27,8 @@ const (
 	ModeBranch
 	// ModeCommit reviews a single commit identified by Ref.
 	ModeCommit
+	// ModeRange compares two committed trees.
+	ModeRange
 )
 
 // String returns the canonical label for the review mode.
@@ -40,6 +42,8 @@ func (m Mode) String() string {
 		return "branch"
 	case ModeCommit:
 		return "commit"
+	case ModeRange:
+		return "range"
 	default:
 		return fmt.Sprintf("mode(%d)", int(m))
 	}
@@ -82,17 +86,34 @@ func validateOptions(opts Options) error {
 	if len(opts.SelectedPaths) > 0 && opts.Mode != ModeDefault {
 		return fmt.Errorf("review mode %s does not accept selected paths", opts.Mode)
 	}
-	switch opts.Mode {
+	return ValidateSource(opts.Mode, opts.Ref)
+}
+
+// ValidateSource checks the diff source without accessing a repository.
+func ValidateSource(mode Mode, ref string) error {
+	ref = strings.TrimSpace(ref)
+	switch mode {
 	case ModeDefault, ModeStaged:
-		if strings.TrimSpace(opts.Ref) != "" {
-			return fmt.Errorf("review mode %s does not accept a ref", opts.Mode)
+		if ref != "" {
+			return fmt.Errorf("review mode %s does not accept a ref", mode)
 		}
 	case ModeBranch, ModeCommit:
-		if strings.TrimSpace(opts.Ref) == "" {
-			return fmt.Errorf("review mode %s requires a ref", opts.Mode)
+		if ref == "" {
+			return fmt.Errorf("review mode %s requires a ref", mode)
+		}
+		// Git validates revision expressions, including reflog dates and
+		// commit-message searches. A search pattern can itself contain dots.
+		revision, _, _ := strings.Cut(ref, "^{/")
+		if mode == ModeCommit && (strings.HasPrefix(ref, "-") || strings.ContainsAny(ref, "\r\n\x00") || strings.Contains(revision, "..")) {
+			return fmt.Errorf("--commit requires a single commit ref, got %q", ref)
+		}
+	case ModeRange:
+		a, b, ok := strings.Cut(ref, "..")
+		if !ok || strings.Contains(ref, "...") || !validEndpoint(a) || !validEndpoint(b) {
+			return fmt.Errorf("invalid commit range %q: expected A..B", ref)
 		}
 	default:
-		return fmt.Errorf("unknown review mode %d", opts.Mode)
+		return fmt.Errorf("unknown review mode %d", mode)
 	}
 	return nil
 }

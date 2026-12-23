@@ -476,21 +476,27 @@ func parseArgs(args []string, cfg *appConfig) error {
 
 	var positional []string
 	var parsingFlags = true
+	var literalGuidance bool
 	var reviewModeSet bool
 
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
 		if parsingFlags && arg == "--" {
 			parsingFlags = false
+			literalGuidance = len(positional) == 0
 			continue
 		}
-		if arg == "--help" || arg == "-h" {
+		if parsingFlags && (arg == "--help" || arg == "-h") {
 			cfg.showHelp = true
 			return nil
 		}
-		if arg == "--version" {
+		if parsingFlags && arg == "--version" {
 			cfg.showVersion = true
 			return nil
+		}
+		if parsingFlags && cfg.focus == protocol.FocusReview && len(positional) == 0 && reviewtask.IsCountCandidate(arg) {
+			positional = append(positional, arg)
+			continue
 		}
 		if parsingFlags && strings.HasPrefix(arg, "-") {
 			nextValue := func(flagName string) (string, error) {
@@ -579,12 +585,23 @@ func parseArgs(args []string, cfg *appConfig) error {
 			return err
 		}
 	}
-	if cfg.focus == protocol.FocusReview && len(positional) > 0 {
-		cfg.reviewExtraFocus = strings.TrimSpace(strings.Join(positional, " "))
+	if cfg.focus == protocol.FocusReview && !literalGuidance && len(positional) > 0 {
+		mode, ref, err := reviewtask.ParseSelector(positional[0])
+		if err != nil {
+			return err
+		}
+		if mode != reviewtask.ModeDefault {
+			if reviewModeSet {
+				return fmt.Errorf("review selector %q and --staged, --branch or --commit are mutually exclusive", positional[0])
+			}
+			cfg.reviewMode, cfg.reviewRef = mode, ref
+			positional = positional[1:]
+		}
 	}
-
 	if cfg.focus == protocol.FocusReview {
-		if err := validateReviewOptions(cfg.reviewMode, cfg.reviewRef); err != nil {
+		cfg.reviewRef = strings.TrimSpace(cfg.reviewRef)
+		cfg.reviewExtraFocus = strings.TrimSpace(strings.Join(positional, " "))
+		if err := reviewtask.ValidateSource(cfg.reviewMode, cfg.reviewRef); err != nil {
 			return err
 		}
 	}
@@ -608,22 +625,6 @@ func flagValue(arg, name string) (string, bool) {
 		return strings.TrimPrefix(arg, prefix), true
 	}
 	return "", false
-}
-
-func validateReviewOptions(mode reviewtask.Mode, ref string) error {
-	switch mode {
-	case reviewtask.ModeDefault, reviewtask.ModeStaged:
-		if strings.TrimSpace(ref) != "" {
-			return fmt.Errorf("review mode %s does not accept a ref", mode)
-		}
-	case reviewtask.ModeBranch, reviewtask.ModeCommit:
-		if strings.TrimSpace(ref) == "" {
-			return fmt.Errorf("review mode %s requires a ref", mode)
-		}
-	default:
-		return fmt.Errorf("unknown review mode %d", mode)
-	}
-	return nil
 }
 
 func applyDesignStartup(cfg *badger.Config, app appConfig) {
@@ -742,8 +743,12 @@ Codebase Map:
   Run badger map --help for naming, metrics, and limits.
 
 Review options:
+  badger review [<hash> | -N | A..B] [focus...]
   badger review [--staged | --branch <ref> | --commit <sha>]
                 [--exclude <pattern>]... [extra guidance]
+  Use a hash (7+ hex digits), -N for the last N commits, or A..B for a net diff.
+  --commit accepts a single ref, including HEAD.
+  Use -- before guidance that looks like a selector or option.
   --exclude        Omit matching changes (repeatable; quote shell globs).
                    No slash: match basenames at any depth. With slash: root-relative.
                    * matches within a component; whole-component ** matches zero

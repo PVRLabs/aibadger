@@ -978,3 +978,47 @@ func TestReviewExcludeHelp(t *testing.T) {
 		}
 	}
 }
+
+func TestReviewSelectors(t *testing.T) {
+	for _, tc := range []struct {
+		arg  string
+		mode reviewtask.Mode
+		ref  string
+	}{
+		{"abc1234", reviewtask.ModeCommit, "abc1234"}, {"-7", reviewtask.ModeRange, "HEAD~7..HEAD"}, {"-3", reviewtask.ModeRange, "HEAD~3..HEAD"}, {"main..HEAD", reviewtask.ModeRange, "main..HEAD"},
+	} {
+		cfg := loadConfig([]string{"review", tc.arg, "Check", "errors", "--exclude", "*.csv"})
+		if cfg.parseErr != nil || cfg.reviewMode != tc.mode || cfg.reviewRef != tc.ref || cfg.reviewExtraFocus != "Check errors" {
+			t.Fatalf("%s: %+v", tc.arg, cfg)
+		}
+		for _, flag := range []string{"--staged", "--commit=HEAD", "--branch=main"} {
+			if loadConfig([]string{"review", tc.arg, flag}).parseErr == nil {
+				t.Errorf("accepted %s with %s", tc.arg, flag)
+			}
+		}
+	}
+	for _, arg := range []string{"~7", "-0", "--1", "-7x", "-999999999999999999999", "A..", "..B", "A...B", "A..B..C", "A..-p", "--commit=A..B"} {
+		if loadConfig([]string{"review", arg}).parseErr == nil {
+			t.Errorf("accepted %s", arg)
+		}
+	}
+}
+
+func TestReviewLiteralGuidance(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"Also...", "check"}, "Also... check"}, {[]string{"../api", "errors"}, "../api errors"},
+		{[]string{"--", "abc1234", "--help"}, "abc1234 --help"}, {[]string{"--", "-7"}, "-7"}, {[]string{"--", "A..B"}, "A..B"},
+	} {
+		cfg := loadConfig(append([]string{"review"}, tc.args...))
+		if cfg.parseErr != nil || cfg.reviewMode != reviewtask.ModeDefault || cfg.reviewExtraFocus != tc.want {
+			t.Errorf("%v: %+v", tc.args, cfg)
+		}
+	}
+	cfg := loadConfig([]string{"review", "--commit", " HEAD^{/fix bug} ", "--", "-7"})
+	if cfg.parseErr != nil || cfg.reviewRef != "HEAD^{/fix bug}" || cfg.reviewExtraFocus != "-7" {
+		t.Fatalf("%+v", cfg)
+	}
+}

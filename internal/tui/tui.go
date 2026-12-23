@@ -732,8 +732,25 @@ func (m Model) handleReviewCommand(extraFocus string) (tea.Model, tea.Cmd) {
 	if prepare == nil {
 		prepare = reviewtask.BuildInteractiveContext
 	}
+	mode, ref := reviewtask.ModeDefault, ""
+	if words := strings.Fields(extraFocus); len(words) > 0 {
+		var err error
+		mode, ref, err = reviewtask.ParseSelector(words[0])
+		if err != nil {
+			m.status = errorMessage(err.Error())
+			m.focusGoalEditor()
+			return m, textarea.Blink
+		}
+		if mode != reviewtask.ModeDefault {
+			extraFocus = strings.TrimSpace(strings.TrimPrefix(extraFocus, words[0]))
+			words = words[1:]
+		}
+		if len(words) > 0 && words[0] == "--" {
+			extraFocus = strings.TrimSpace(strings.TrimPrefix(extraFocus, "--"))
+		}
+	}
 	opts := reviewtask.Options{
-		Mode:           reviewtask.ModeDefault,
+		Mode: mode, Ref: ref,
 		ExtraFocus:     extraFocus,
 		MaxPromptBytes: m.reviewMaxPromptBytes,
 	}
@@ -775,6 +792,8 @@ func reviewOptionsFromStartup(ctx startup.Context) reviewtask.Options {
 		mode = reviewtask.ModeBranch
 	case reviewtask.ModeCommit.String():
 		mode = reviewtask.ModeCommit
+	case reviewtask.ModeRange.String():
+		mode = reviewtask.ModeRange
 	}
 	return reviewtask.Options{
 		Mode:            mode,
@@ -812,6 +831,9 @@ func (m Model) handleReviewRefresh() (tea.Model, tea.Cmd) {
 		m.goalAttachmentSelected = len(m.goalAttachments) - 1
 	}
 	m.status = successMessage("Review context refreshed from the current Git state. Existing review instructions were preserved.")
+	if opts.Mode == reviewtask.ModeRange || opts.Mode == reviewtask.ModeCommit {
+		m.status = startupMessage(ctx.Status.Severity, ctx.Status.Text)
+	}
 	if strings.EqualFold(strings.TrimSpace(ctx.Status.Severity), "warning") {
 		m.status = warningMessage("Review context refreshed. " + strings.TrimSpace(ctx.Status.Text))
 	}

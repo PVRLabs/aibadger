@@ -440,7 +440,7 @@ func TestBuildInitialReviewPayloadUsesWorkingTreeSupportingContentForStagedRevie
 	}
 }
 
-func TestBuildInitialReviewPayloadUsesCurrentCheckoutForCommitReview(t *testing.T) {
+func TestBuildInitialReviewPayloadUsesCommittedFilesForCommitReview(t *testing.T) {
 	repo := newGitRepo(t)
 	writeTrackedFile(t, repo, "app.go", "package main\n// reviewed commit\n")
 	runGitCmd(t, repo, "add", "app.go")
@@ -452,7 +452,7 @@ func TestBuildInitialReviewPayloadUsesCurrentCheckoutForCommitReview(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(result.Payload.Prompt, "reviewed commit") || !strings.Contains(result.Payload.Prompt, "current checkout support") {
+	if !strings.Contains(result.Payload.Prompt, "reviewed commit") || strings.Contains(result.Payload.Prompt, "current checkout support") || !strings.Contains(result.Payload.Prompt, "[REVIEW CONTEXT: COMMITTED FILE]") {
 		t.Fatalf("prompt = %s", result.Payload.Prompt)
 	}
 }
@@ -925,5 +925,83 @@ func TestReviewPatchStats(t *testing.T) {
 func TestPendingFileStatusIsEmpty(t *testing.T) {
 	if got := renderFileContextStatus([]FileContext{{Status: contextPending}}, 1024); got != "" {
 		t.Fatalf("pending status = %q, want empty", got)
+	}
+}
+
+func TestCumulativeReview(t *testing.T) {
+	repo := newGitRepo(t)
+	commit := func(msg string) {
+		runGitCmd(t, repo, "add", "-A")
+		runGitCmd(t, repo, "commit", "-m", msg)
+	}
+	writeTrackedFile(t, repo, "temporary.go", "// reverted\n")
+	writeTrackedFile(t, repo, "new.go", "// endpoint\n")
+	commit("first")
+	runGitCmd(t, repo, "rm", "temporary.go")
+	runGitCmd(t, repo, "mv", "app.go", "renamed.go")
+	commit("second")
+	review := func(selector string) string {
+		mode, ref, err := ParseSelector(selector)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx, err := BuildInteractiveContext(repo, Options{Mode: mode, Ref: ref, ExtraFocus: "Check errors"})
+		if err != nil || len(ctx.Attachments) != 1 || !strings.Contains(ctx.Goal, "Check errors") {
+			t.Fatalf("%+v %v", ctx, err)
+		}
+		return ctx.Attachments[0].Text
+	}
+	prompt := review("-2")
+	if prompt != review("HEAD~2..HEAD") || strings.Contains(prompt, "temporary.go") || !strings.Contains(prompt, "rename to renamed.go") || strings.Count(prompt, "// endpoint") != 1 || strings.Count(prompt, "Review scope:") != 1 {
+		t.Fatal(prompt)
+	}
+	writeTrackedFile(t, repo, "renamed.go", "// later\n")
+	commit("later")
+	writeTrackedFile(t, repo, "renamed.go", "// dirty\n")
+	historical := review("HEAD~3..HEAD~1")
+	if strings.Contains(historical, "later") || strings.Contains(historical, "dirty") || strings.Count(historical, "// endpoint") != 1 || !strings.Contains(historical, "func main()") {
+		t.Fatal(historical)
+	}
+	for _, ref := range []string{"HEAD~99..HEAD", "missing..HEAD", "HEAD..missing"} {
+		opts := Options{Mode: ModeRange, Ref: ref}
+		if _, err := BuildInitialReviewPayload(repo, opts); err == nil {
+			t.Errorf("accepted %s", ref)
+		}
+		ctx, err := BuildInteractiveContext(repo, opts)
+		if err == nil || len(ctx.Attachments) != 0 {
+			t.Fatalf("%+v %v", ctx, err)
+		}
+	}
+}
+
+func TestReviewCommitResolution(t *testing.T) {
+	repo := newGitRepo(t)
+	writeTrackedFile(t, repo, "app.go", "package main\n// fixed\n")
+	runGitCmd(t, repo, "commit", "-am", "fix bug")
+	runGitCmd(t, repo, "branch", "shared")
+	runGitCmd(t, repo, "tag", "shared")
+	runGitCmd(t, repo, "config", "core.warnAmbiguousRefs", "true")
+	for _, ref := range []string{"shared", " HEAD^{/fix bug} ", "HEAD@{2 days ago}"} {
+		ctx, err := BuildInteractiveContext(repo, Options{Mode: ModeCommit, Ref: ref})
+		if err != nil || len(ctx.Attachments) != 1 {
+			t.Errorf("%q: attachments=%d err=%v", ref, len(ctx.Attachments), err)
+		}
+	}
+	if _, err := BuildInteractiveContext(repo, Options{Mode: ModeCommit, Ref: "badref"}); err == nil {
+		t.Fatal("missing commit produced an editable prompt")
+	}
+}
+
+func TestStatusSuppressionWithScope(t *testing.T) {
+	for _, set := range []ChangeSet{{Mode: ModeCommit, Ref: "HEAD"}, {Mode: ModeRange, Ref: "HEAD~2..HEAD"}} {
+		set.Changes = []Change{{Path: "app.go", Kind: ChangeAdded, Patch: "patch"}}
+		mandatory := len(renderReviewPayload(set, "", nil, 1024, "", false))
+		for _, limit := range []int{mandatory - 1, mandatory} {
+			files := []FileContext{{Path: "app.go", Status: ContextAddedPatch}}
+			fits, size := suppressFileStatusesToFit(set, "", files, reviewPayloadLimits{maxPayloadBytes: limit, maxFileBytes: 1024}, "", false)
+			if fits != (limit == mandatory) || size != len(renderReviewPayload(set, "", files, 1024, "", false)) {
+				t.Errorf("%s limit=%d mandatory=%d fits=%t size=%d", set.Mode, limit, mandatory, fits, size)
+			}
+		}
 	}
 }

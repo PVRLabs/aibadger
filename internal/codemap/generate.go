@@ -11,8 +11,12 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/PVRLabs/aibadger/internal/defaults"
 	"github.com/PVRLabs/aibadger/internal/dirpolicy"
+	"github.com/PVRLabs/aibadger/internal/model"
 	"github.com/PVRLabs/aibadger/internal/pathmatch"
+	"github.com/PVRLabs/aibadger/internal/protocol"
+	"github.com/PVRLabs/aibadger/internal/scanner"
 	"github.com/PVRLabs/aibadger/internal/settings"
 )
 
@@ -40,7 +44,12 @@ func GenerateWithOptions(source string, options Options) (string, error) {
 	}
 	scan := func(path string) (*directory, error) {
 		destination := filepath.Join(caller, reportFilename(filepath.Base(filepath.Clean(path))))
-		return scanProjectWithExclusions(path, scanLimits{maxDirectoryDepth, maxDirectories, maxSourceFiles, maxSourceBytes}, (*os.File).ReadDir, destination, options.ExcludePatterns, policy)
+		root, err := scanProjectWithExclusions(path, scanLimits{maxDirectoryDepth, maxDirectories, maxSourceFiles, maxSourceBytes}, (*os.File).ReadDir, destination, options.ExcludePatterns, policy)
+		// Topology has no equivalent of map exclusions. Never collect it in that case.
+		if err == nil && root.Lines > 0 && len(options.ExcludePatterns) == 0 {
+			root.Topology = scanReportTopology(path, destination, policy)
+		}
+		return root, err
 	}
 	render := func(root *directory) ([]byte, error) {
 		root.GeneratorVersion = options.Version
@@ -185,4 +194,56 @@ func publishWithOps(destination string, page []byte, ops publicationOps) (err er
 	}
 	published = true
 	return nil
+}
+
+func scanReportTopology(path, destination string, policy dirpolicy.Policy) *reportTopology {
+	sc := scanner.NewScanner(path, policy)
+	sc.MaxFilesPerDirectory = defaults.MaxFilesPerDirectory
+	t, err := sc.ScanProject(destination)
+	if err != nil || len(t.Modules) == 0 {
+		return nil
+	}
+	return buildReportTopology(path, t)
+}
+
+func buildReportTopology(path string, t *model.ProjectTopology) *reportTopology {
+	packages, origins := protocol.TopologyPackages(t)
+	if len(packages) == 0 {
+		return nil
+	}
+	result := &reportTopology{Languages: t.Languages, Primary: t.PrimaryLanguage, Stack: t.Stack, Structure: t.Structure}
+	for _, pkg := range packages {
+		var contributors []packageOrigin
+		for _, ref := range origins[pkg.Path] {
+			m := &t.Modules[ref.ModuleIndex]
+			sr := &m.SourceRoots[ref.RootIndex]
+			name := m.Name
+			if name == "" {
+				name = reportRelativePath(path, m.Path)
+			}
+			contributors = append(contributors, packageOrigin{
+				ModuleIndex: ref.ModuleIndex, Module: name, Language: m.Language,
+				Root: reportRelativePath(path, sr.Path), Role: sr.Role,
+			})
+		}
+		result.Packages = append(result.Packages, reportPackage{
+			Path: reportRelativePath(path, pkg.Path), FileCount: pkg.FileCount,
+			TopFiles: pkg.TopFiles, AuxFiles: pkg.AuxFiles, Origins: contributors,
+		})
+	}
+	return result
+}
+
+func reportRelativePath(root, path string) string {
+	if path == "" {
+		return "."
+	}
+	if filepath.IsAbs(path) {
+		rel, err := filepath.Rel(root, path)
+		if err != nil || !filepath.IsLocal(rel) {
+			return ""
+		}
+		path = rel
+	}
+	return filepath.ToSlash(path)
 }

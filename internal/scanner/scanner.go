@@ -28,6 +28,15 @@ func NewScanner(root string, directoryPolicies ...dirpolicy.Policy) *Scanner {
 // Scan runs language-specific detectors in parallel, then falls back to the
 // generic detector if no language detector finds modules.
 func (s *Scanner) Scan() (*model.ProjectTopology, error) {
+	return s.scan(true, "")
+}
+
+// ScanProject scans only the repository, omitting external context and the output HTML report.
+func (s *Scanner) ScanProject(reportPath string) (*model.ProjectTopology, error) {
+	return s.scan(false, reportPath)
+}
+
+func (s *Scanner) scan(includeExternal bool, reportPath string) (*model.ProjectTopology, error) {
 	start := time.Now()
 
 	topology := &model.ProjectTopology{
@@ -35,11 +44,13 @@ func (s *Scanner) Scan() (*model.ProjectTopology, error) {
 		Modules:     []model.Module{},
 	}
 
-	externalContext, err := externalcontext.Load(s.ProjectRoot, s.directoryPolicy)
-	if err != nil {
-		return nil, err
+	if includeExternal {
+		externalContext, err := externalcontext.Load(s.ProjectRoot, s.directoryPolicy)
+		if err != nil {
+			return nil, err
+		}
+		topology.ExternalContext = externalContext
 	}
-	topology.ExternalContext = externalContext
 
 	var wg sync.WaitGroup
 	var mu sync.Mutex
@@ -57,6 +68,7 @@ func (s *Scanner) Scan() (*model.ProjectTopology, error) {
 	detectors := []func(string) ([]model.Module, error){
 		func(root string) ([]model.Module, error) {
 			d := NewGoDetector(s.directoryPolicy)
+			d.reportPath = reportPath
 			d.maxTopFiles = s.MaxTopFilesPerPackage
 			return d.Detect(root)
 		},
@@ -96,23 +108,19 @@ func (s *Scanner) Scan() (*model.ProjectTopology, error) {
 	usedGenericFallback := false
 	var projectContext []projectContextCandidate
 	var supplementalHTML []model.SourceRoot
+	det := NewGenericDetector(s.directoryPolicy)
+	det.maxTopFiles = s.MaxTopFilesPerPackage
+	if s.MaxFilesPerDirectory > 0 {
+		det.maxFilesPerDir = s.MaxFilesPerDirectory
+	}
+	det.reportPath = reportPath
 	if len(topology.Modules) == 0 {
-		det := NewGenericDetector(s.directoryPolicy)
-		det.maxTopFiles = s.MaxTopFilesPerPackage
-		if s.MaxFilesPerDirectory > 0 {
-			det.maxFilesPerDir = s.MaxFilesPerDirectory
-		}
 		modules, detErr := det.Detect(s.ProjectRoot)
 		if detErr == nil {
 			topology.Modules = modules
 			usedGenericFallback = true
 		}
 	} else {
-		det := NewGenericDetector(s.directoryPolicy)
-		det.maxTopFiles = s.MaxTopFilesPerPackage
-		if s.MaxFilesPerDirectory > 0 {
-			det.maxFilesPerDir = s.MaxFilesPerDirectory
-		}
 		ownership := newSemanticSourceOwnership(s.ProjectRoot, topology.Modules, s.directoryPolicy)
 		supplementalHTML, _ = det.collectSupplementalHTML(s.ProjectRoot, ownership)
 		coverage, contextCandidates, coverageErr := det.collectGenericAugmentation(s.ProjectRoot, ownership)

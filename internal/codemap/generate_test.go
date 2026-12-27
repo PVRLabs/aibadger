@@ -6,9 +6,12 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"unicode/utf8"
+
+	"github.com/PVRLabs/aibadger/internal/model"
 )
 
 func TestReportFilename(t *testing.T) {
@@ -396,5 +399,70 @@ func TestReportExclusionPrecedesQuotas(t *testing.T) {
 	root, err := scanProjectWithReportExclusion(source, scanLimits{0, 1, 1, 2}, (*os.File).ReadDir, destination)
 	if err != nil || root.Files != 1 || root.Lines != 1 {
 		t.Fatalf("report consumed quota: %+v %v", root, err)
+	}
+}
+
+func TestOptionalReportTopology(t *testing.T) {
+	source := t.TempDir()
+	t.Chdir(source)
+	writeTestFile(t, source, "go.mod", "module example.org/demo\n")
+	writeTestFile(t, source, "main.go", "package main\n")
+	writeTestFile(t, source, "internal/extra/extra.go", "package extra\n")
+	generate := func(opts Options) directory {
+		t.Helper()
+		path, err := GenerateWithOptions(source, opts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		page, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(page), source) {
+			t.Fatal("absolute project path in report")
+		}
+		return reportData(t, page)
+	}
+	topology := generate(Options{}).Topology
+	if topology == nil || topology.Primary != "Go" || len(topology.Packages) == 0 {
+		t.Fatalf("missing Go topology: %+v", topology)
+	}
+	seen := map[string]bool{}
+	for _, pkg := range topology.Packages {
+		if seen[pkg.Path] || len(pkg.Origins) == 0 || pkg.FileCount == 0 {
+			t.Fatalf("invalid package: %+v", pkg)
+		}
+		seen[pkg.Path] = true
+	}
+	if !seen["internal/extra"] {
+		t.Fatalf("missing package: %v", seen)
+	}
+	if again := generate(Options{}).Topology; !reflect.DeepEqual(again, topology) {
+		t.Fatal("regenerating included the previous report")
+	}
+	if generate(Options{ExcludePatterns: []string{"internal"}}).Topology != nil {
+		t.Fatal("topology present with map exclusions")
+	}
+}
+
+func TestReportTopologySelectedOrigins(t *testing.T) {
+	source := model.SourceRoot{Path: "src", Packages: []model.Package{{Path: "a", FileCount: 1}, {Path: "z", FileCount: 1}}}
+	html := model.SourceRoot{Path: "web", SupplementalHTML: true}
+	for _, path := range []string{"z", "a", "b", "c", "d", "e", "f", "g", "h"} {
+		html.Packages = append(html.Packages, model.Package{Path: path, FileCount: 1, TopFiles: []model.FileSummary{{Name: "page.html", Path: path + "/page.html"}}})
+	}
+	report := buildReportTopology(".", &model.ProjectTopology{Modules: []model.Module{
+		{Name: "code", SourceRoots: []model.SourceRoot{source}},
+		{Name: "pages", SourceRoots: []model.SourceRoot{html}},
+	}})
+	if report == nil || len(report.Packages) != 9 {
+		t.Fatal("expected two source paths and seven additional HTML paths")
+	}
+	selected, omitted := report.Packages[0], report.Packages[1]
+	if selected.Path != "a" || selected.FileCount != 2 || len(selected.TopFiles) != 1 || len(selected.Origins) != 2 || selected.Origins[1].Module != "pages" || selected.Origins[1].Root != "web" {
+		t.Fatalf("missing selected HTML contribution: %+v", selected)
+	}
+	if omitted.Path != "z" || omitted.FileCount != 1 || len(omitted.TopFiles) != 0 || len(omitted.Origins) != 1 || omitted.Origins[0].Module != "code" {
+		t.Fatalf("unselected HTML contributed to source package: %+v", omitted)
 	}
 }

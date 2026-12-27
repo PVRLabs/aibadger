@@ -71,6 +71,7 @@ var genericExtensionLanguages = map[string]string{
 
 // GenericDetector handles projects with no specific structure (e.g., Python, simple Go, etc.)
 type GenericDetector struct {
+	reportPath      string
 	maxTopFiles     int
 	Exclusions      map[string]bool
 	maxFilesPerDir  int
@@ -167,7 +168,7 @@ func (d *GenericDetector) walkFiles(root string, visit func(string, os.DirEntry,
 	totalProcessed := 0
 
 	return walkDiscoveryDir(root, func(path string, entry os.DirEntry, err error) error {
-		if err != nil {
+		if err != nil || path == d.reportPath {
 			return nil
 		}
 		if d.maxFilesPerDir > 0 {

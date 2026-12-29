@@ -635,7 +635,7 @@ test('regeneration uses literal DOM values and reads clipboard only on explicit 
   });
 });
 
-test('package cards show topology metadata and preserve expanded files across views', () => {
+function topologyPage(packages) {
   function node() {
     return Object.assign(element(), {
       children: [], value:"",
@@ -651,7 +651,7 @@ test('package cards show topology metadata and preserve expanded files across vi
   const origins = [{module_index:0, module:'demo', language:'Go', root:'src'}, {module_index:1, module:'Web', language:'JavaScript', root:'.'}];
   const root = {name:'example', topology:{
     languages:['Go','JavaScript'], primary:'Go', stack:['Go Modules'], structure:'Single Module',
-    packages:[
+    packages:packages ?? [
       {path:'internal/codemap', file_count:2, origins,
        top_files:[{name:'<demo>.go', size:1001}], aux_files:[{name:'demo.gif', size:4100}]},
       ...['long/documentation/path/a/demo','long/documentation/path/b/demo','internal/engine']
@@ -660,6 +660,23 @@ test('package cards show topology metadata and preserve expanded files across vi
   }};
   const script = source.slice(source.indexOf('  function setupTopology'), source.lastIndexOf('  render();'));
   vm.runInNewContext(script, {root, document, formatNumber:String, hueFor:()=>158, languageStyle:()=>"", render() {}});
+  return get;
+}
+
+test('package mosaics cap squares while retaining exact file counts', () => {
+  const counts = [1, 2, 12, 13, 24, 25, 537];
+  const get = topologyPage(counts.map(file_count => ({
+    path:'pkg' + file_count, file_count, origins:[{language:'Go', module_index:0}],
+  })));
+  get('.feature-name').children[1].click();
+  const summaries = get('diagram').children.map(card => card.children[0].children[0]);
+  assert.deepEqual(summaries.map(row => row.children[0].children.length), [1, 2, 12, 13, 24, 24, 24]);
+  assert.deepEqual(summaries.map(row => row.textContent), counts.map(n => n === 1 ? '1 file' : n + ' files'));
+  assert.ok(summaries.every(row => row.children[0].attributes['aria-hidden'] === 'true'));
+});
+
+test('package cards show topology metadata and preserve expanded files across views', () => {
+  const get = topologyPage();
   assert.deepEqual(get('overview').children.slice(1,5).map(n => [n.children[0].textContent,n.textContent]),
     [['Languages','Go, JavaScript'], ['Primary','Go'], ['Stack','Go Modules'], ['Structure','Single Module']]);
   const [map, topology] = get('.feature-name').children;

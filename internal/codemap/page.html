@@ -188,7 +188,8 @@ summary:focus-visible,textarea:focus-visible { outline:3px solid var(--accent); 
 .package.active { outline:2px solid var(--selection); outline-offset:2px; box-shadow:0 4px 22px var(--shadow); }
 .package button { display:block; width:100%; color:inherit; border:0; background:none; padding:15px; text-align:left; overflow-wrap:anywhere; font:600 14px var(--font-code); }
 .package small { display:flex; align-items:center; gap:7px; font:12px var(--font-ui); color:var(--muted); margin-bottom:9px; }
-.package small::before { content:""; width:8px; height:8px; background:var(--ink); border-radius:2px; }
+.file-mosaic { display:grid; grid-template-columns:repeat(12,5px); gap:2px; flex:none; }
+.file-mosaic > span { height:5px; background:var(--ink); border-radius:1px; }
 .package [aria-expanded] small::after { margin-left:auto; content:"+"; font:16px/12px var(--font-code); color:var(--text); }
 .package [aria-expanded=true] small::after { content:"−"; }
 .package-files { padding:0 15px 10px; }
@@ -938,7 +939,13 @@ summary:focus-visible,textarea:focus-visible { outline:3px solid var(--accent); 
       const card = add(diagram, "div", "", "package");
       card.style.setProperty("--ink", "hsl(" + hueFor(pkg.path.split("/")[0]) + " 55% 55%)");
       const label = add(card, "button", "");
-      add(label, "small", count);
+      const summary = add(label, "small", "");
+      const mosaic = add(summary, "span", "", "file-mosaic");
+      mosaic.setAttribute("aria-hidden", "true");
+      for (let i = 0; i < Math.min(pkg.file_count, 24); i++) {
+        add(mosaic, "span", "");
+      }
+      summary.append(count);
       label.append(name);
       label.title = pkg.path;
       const hasFiles = pkg.top_files?.length || pkg.aux_files?.length;

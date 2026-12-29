@@ -334,24 +334,51 @@ func (f *Formatter) writeTopologySection(sb *strings.Builder, t *model.ProjectTo
 	}
 }
 
+// PackageOrigin identifies the module and source root contributing to a summary.
+type PackageOrigin struct {
+	ModuleIndex, RootIndex int
+}
+
+// TopologyPackages returns Schema A summaries and only their selected contributors.
+func TopologyPackages(t *model.ProjectTopology) ([]model.Package, map[string][]PackageOrigin) {
+	origins := make(map[string][]PackageOrigin)
+	packages := selectTopologyPackages(t, true, origins)
+	return packages, origins
+}
+
 func schemaATopologyPackages(t *model.ProjectTopology, includeHTML ...bool) []model.Package {
-	var packages []model.Package
-	var html []model.Package
-	filtered := *t
-	filtered.Modules = append([]model.Module(nil), t.Modules...)
-	for i, m := range t.Modules {
-		filtered.Modules[i].SourceRoots = nil
-		for _, sr := range m.SourceRoots {
-			if sr.SupplementalHTML {
-				html = append(html, sr.Packages...)
-			} else {
-				filtered.Modules[i].SourceRoots = append(filtered.Modules[i].SourceRoots, sr)
-			}
-		}
+	return selectTopologyPackages(t, len(includeHTML) == 0 || includeHTML[0], nil)
+}
+
+func selectTopologyPackages(t *model.ProjectTopology, includeHTML bool, origins map[string][]PackageOrigin) []model.Package {
+	type supplemental struct {
+		pkg    model.Package
+		origin PackageOrigin
 	}
+	var packages []model.Package
+	var html []supplemental
 	packageIndexes := make(map[string]int)
 
-	for _, m := range filtered.Modules {
+	for i, m := range t.Modules {
+		roots := m.SourceRoots
+		m.SourceRoots = nil
+		for j, sr := range roots {
+			origin := PackageOrigin{i, j}
+			if sr.SupplementalHTML {
+				if includeHTML {
+					for _, pkg := range sr.Packages {
+						html = append(html, supplemental{pkg, origin})
+					}
+				}
+				continue
+			}
+			m.SourceRoots = append(m.SourceRoots, sr)
+			if origins != nil {
+				for _, pkg := range sr.Packages {
+					origins[pkg.Path] = append(origins[pkg.Path], origin)
+				}
+			}
+		}
 		for _, pkg := range schemaAPackages(m) {
 			idx, exists := packageIndexes[pkg.Path]
 			if !exists {
@@ -363,9 +390,6 @@ func schemaATopologyPackages(t *model.ProjectTopology, includeHTML ...bool) []mo
 		}
 	}
 
-	if len(includeHTML) > 0 && !includeHTML[0] {
-		return packages
-	}
 	// Apply the supplemental cap before merging by package path.
 	sort.Slice(html, func(i, j int) bool {
 		entry := func(p model.Package) bool {
@@ -376,15 +400,19 @@ func schemaATopologyPackages(t *model.ProjectTopology, includeHTML ...bool) []mo
 			}
 			return false
 		}
-		if entry(html[i]) != entry(html[j]) {
-			return entry(html[i])
+		if entry(html[i].pkg) != entry(html[j].pkg) {
+			return entry(html[i].pkg)
 		}
-		return html[i].Path < html[j].Path
+		return html[i].pkg.Path < html[j].pkg.Path
 	})
 	if len(html) > 8 {
 		html = html[:8]
 	}
-	for _, pkg := range html {
+	for _, selected := range html {
+		pkg := selected.pkg
+		if origins != nil {
+			origins[pkg.Path] = append(origins[pkg.Path], selected.origin)
+		}
 		if idx, exists := packageIndexes[pkg.Path]; exists {
 			// Preserve existing source order and append HTML representatives.
 			packages[idx].FileCount += pkg.FileCount

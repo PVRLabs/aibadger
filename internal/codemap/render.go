@@ -8,6 +8,8 @@ import (
 	"sort"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/PVRLabs/aibadger/internal/defaults"
 )
 
 const maxHTMLBytes = 20 * 1024 * 1024
@@ -33,8 +35,9 @@ var pageTemplate string
 // Metadata is serialized incrementally; no recursive JSON buffer is allocated.
 type htmlWriter struct {
 	bytes.Buffer
-	limit int
-	err   error
+	limit       int
+	suffixBytes int
+	err         error
 }
 
 func (w *htmlWriter) add(s string) {
@@ -188,7 +191,45 @@ func (w *htmlWriter) directory(node *directory, depth int) {
 		}
 		w.directory(child, depth+1)
 	}
-	w.add("]}")
+	w.add("]")
+	if depth == 0 && node.Topology != nil && w.err == nil {
+		w.optionalTopology(node.Topology)
+	}
+	w.add("}")
+}
+
+// Reserve the closing brace and template suffix for the mandatory map. Stage
+// one package at a time so an oversized topology never needs a full JSON buffer.
+func (w *htmlWriter) optionalTopology(t *reportTopology) {
+	const prefix = `,"topology":`
+	budget := min(defaults.MaxTopologyPromptBytes, w.limit-w.Len()-w.suffixBytes-len(prefix)-1)
+	if budget <= 0 {
+		return
+	}
+	payload := &htmlWriter{limit: budget}
+	payload.add(`{"languages":`)
+	payload.value(t.Languages)
+	payload.add(`,"primary":`)
+	payload.value(t.Primary)
+	payload.add(`,"stack":`)
+	payload.value(t.Stack)
+	payload.add(`,"structure":`)
+	payload.value(t.Structure)
+	payload.add(`,"packages":[`)
+	for i, pkg := range t.Packages {
+		if i > 0 {
+			payload.add(",")
+		}
+		payload.value(pkg)
+		if payload.err != nil {
+			return
+		}
+	}
+	payload.add("]}")
+	if payload.err == nil {
+		w.add(prefix)
+		w.add(payload.String())
+	}
 }
 
 func renderHTML(root *directory) ([]byte, error) {
@@ -209,8 +250,10 @@ func renderHTMLTemplate(root *directory, page string, limit int) ([]byte, error)
 	}
 	output := &htmlWriter{limit: limit}
 	output.add(page[:marker])
+	suffix := page[marker+len(dataMarker):]
+	output.suffixBytes = len(suffix)
 	output.directory(root, 0)
-	output.add(page[marker+len(dataMarker):])
+	output.add(suffix)
 	if output.err != nil {
 		return nil, output.err
 	}

@@ -1,9 +1,13 @@
 package codemap
 
 import (
+	"bytes"
 	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/PVRLabs/aibadger/internal/defaults"
 )
 
 func reportFixture() *directory {
@@ -137,5 +141,44 @@ func TestPageStandaloneAssets(t *testing.T) {
 		if !strings.Contains(pageTemplate, fragment) {
 			t.Errorf("missing page contract %q", fragment)
 		}
+	}
+}
+
+func TestRenderOptionalTopologyBudgets(t *testing.T) {
+	root := reportFixture()
+	base, err := renderHTML(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	topology := &reportTopology{Primary: "Go", Packages: []reportPackage{{Path: "src", FileCount: 1}}}
+	root.Topology = topology
+	encoded, err := json.Marshal(topology)
+	if err != nil {
+		t.Fatal(err)
+	}
+	topology.Packages[0].Path += strings.Repeat("x", defaults.MaxTopologyPromptBytes-len(encoded))
+	full, err := renderHTML(root)
+	if err != nil || !reflect.DeepEqual(reportData(t, full).Topology, topology) {
+		t.Fatalf("topology at budget not preserved: %v", err)
+	}
+	for _, tc := range []struct {
+		name  string
+		limit int
+		last  string
+	}{
+		{"no room after map", len(base), "x"},
+		{"one byte short", len(full) - 1, "x"},
+		{"one byte over topology budget", maxHTMLBytes, "xx"},
+		{"escaped payload over budget", maxHTMLBytes, "<"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			original := topology.Packages[0].Path
+			defer func() { topology.Packages[0].Path = original }()
+			topology.Packages[0].Path = original[:len(original)-1] + tc.last
+			page, err := renderHTMLTemplate(root, pageTemplate, tc.limit)
+			if err != nil || !bytes.Equal(page, base) {
+				t.Fatalf("expected unchanged map without topology: %v", err)
+			}
+		})
 	}
 }

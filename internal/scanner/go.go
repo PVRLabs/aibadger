@@ -14,6 +14,7 @@ import (
 
 // GoDetector handles go.mod projects.
 type GoDetector struct {
+	reportPath      string
 	maxTopFiles     int
 	directoryPolicy dirpolicy.Policy
 }
@@ -237,7 +238,7 @@ func (g *GoDetector) scanSourceRoot(sr *model.SourceRoot, projectRoot string, re
 	packageMap := make(map[string]*model.Package)
 	var totalBytes int64
 	walkDiscoveryDir(fullRootPath, func(path string, d os.DirEntry, err error) error {
-		if err != nil {
+		if err != nil || path == g.reportPath {
 			return nil
 		}
 

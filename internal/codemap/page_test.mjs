@@ -634,3 +634,106 @@ test('regeneration uses literal DOM values and reads clipboard only on explicit 
     document:{getElementById() {throw new Error('absent settings must omit UI');}},
   });
 });
+
+function topologyPage(packages) {
+  function node() {
+    return Object.assign(element(), {
+      children: [], value:"",
+      appendChild(child) { this.children.push(child); },
+      append(text) { this.textContent = text; },
+      replaceChildren() { this.children = []; },
+      click() { this.onclick(); },
+    });
+  }
+  const nodes = {};
+  const get = id => nodes[id] ??= node();
+  const document = {createElement:node, getElementById:get, querySelector:get};
+  const origins = [{module_index:0, module:'demo', language:'Go', root:'src'}, {module_index:1, module:'Web', language:'JavaScript', root:'.'}];
+  const root = {name:'example', topology:{
+    languages:['Go','JavaScript'], primary:'Go', stack:['Go Modules'], structure:'Single Module',
+    packages:packages ?? [
+      {path:'internal/codemap', file_count:2, origins,
+       top_files:[{name:'<demo>.go', size:1001}], aux_files:[{name:'demo.gif', size:4100}]},
+      ...['long/documentation/path/a/demo','long/documentation/path/b/demo','internal/engine']
+        .map(path => ({path, file_count:1, origins:[origins[path.startsWith('internal') ? 0 : 1]]})),
+    ],
+  }};
+  const script = source.slice(source.indexOf('  function setupTopology'), source.lastIndexOf('  render();'));
+  vm.runInNewContext(script, {root, document, formatNumber:String, hueFor:()=>158, languageStyle:()=>"", render() {}});
+  return get;
+}
+
+test('package mosaics cap squares while retaining exact file counts', () => {
+  const counts = [1, 2, 12, 13, 24, 25, 537];
+  const get = topologyPage(counts.map(file_count => ({
+    path:'pkg' + file_count, file_count, origins:[{language:'Go', module_index:0}],
+  })));
+  get('.feature-name').children[1].click();
+  const summaries = get('diagram').children.map(card => card.children[0].children[0]);
+  assert.deepEqual(summaries.map(row => row.children[0].children.length), [1, 2, 12, 13, 24, 24, 24]);
+  assert.deepEqual(summaries.map(row => row.textContent), counts.map(n => n === 1 ? '1 file' : n + ' files'));
+  assert.ok(summaries.every(row => row.children[0].attributes['aria-hidden'] === 'true'));
+});
+
+test('package cards show topology metadata and preserve expanded files across views', () => {
+  const get = topologyPage();
+  assert.deepEqual(get('overview').children.slice(1,5).map(n => [n.children[0].textContent,n.textContent]),
+    [['Languages','Go, JavaScript'], ['Primary','Go'], ['Stack','Go Modules'], ['Structure','Single Module']]);
+  const [map, topology] = get('.feature-name').children;
+  assert.equal(get('diagram').children.length, 0);
+  topology.click();
+  const cards = get('diagram').children;
+  assert.deepEqual(cards.map(c => c.children[0].textContent), ['internal/codemap','a/demo','b/demo','internal/engine']);
+  const label = cards[0].children[0];
+  assert.equal(label.attributes['aria-expanded'], 'false');
+  label.click();
+  assert.equal(label.attributes['aria-expanded'], 'true');
+  const files = cards[0].children[1].children;
+  assert.deepEqual(files.map(n => n.textContent), ['Top files','<demo>.go','Auxiliary files','demo.gif']);
+  assert.deepEqual([files[1].children[0].textContent,files[3].children[0].textContent], ['1001B','4KB']);
+  assert.deepEqual(get('inspection').children.slice(3,11).map(n => n.textContent),
+    ['Module','demo · Go','Source root','src','Module','Web · JavaScript','Source root','.']);
+  cards[1].children[0].click();
+  assert.equal(get('inspection').children[2].textContent, 'long/documentation/path/a/demo');
+  map.click();
+  assert.equal(get('topology').hidden, true);
+  topology.click();
+  assert.equal(cards[1].classList.contains('active'), true);
+  assert.equal(label.attributes['aria-expanded'], 'true');
+  label.click();
+  assert.equal(cards[0].children[1].hidden, true);
+
+  const query = get('package-search');
+  const [filters, totals] = get('overview').children.slice(-2);
+  const [all, js, go] = filters.children;
+  const [headline, counts] = totals.children;
+  const summary = () => headline.children.map(n => n.textContent).join(' ');
+  assert.equal(counts.textContent, '5 files · 2 modules');
+  assert.deepEqual([js.textContent, go.textContent], ['JavaScript · 3', 'Go · 2']);
+  go.click();
+  assert.deepEqual(cards.map(c => c.hidden), [false,true,true,false]);
+  assert.equal(get('inspection').children[2].textContent, 'internal/codemap');
+  query.value = ' DOCUMENTATION ';
+  query.oninput();
+  assert.equal(summary(), '0 of 4 packages');
+  assert.equal(counts.textContent, '0 files · 0 modules');
+  assert.equal(get('inspection').children[0].textContent, 'No matching packages');
+  map.click();
+  assert.equal(get('package-box').hidden, true);
+  topology.click();
+  assert.equal(get('package-box').hidden, false);
+  assert.equal(cards.length, 4);
+  assert.equal(go.attributes['aria-pressed'], 'true');
+  js.click();
+  assert.deepEqual(cards.map(c => c.hidden), [true,false,false,true]);
+  assert.equal(summary(), '2 of 4 packages');
+  assert.equal(counts.textContent, '2 files · 1 module');
+  assert.equal(cards[1].classList.contains('active'), true);
+  query.value = '';
+  query.oninput();
+  assert.deepEqual(cards.map(c => c.hidden), [false,false,false,true]);
+  all.click();
+  assert.equal(summary(), '4 packages');
+  assert.equal(counts.textContent, '5 files · 2 modules');
+  assert.equal(cards.every(c => !c.hidden), true);
+});

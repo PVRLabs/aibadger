@@ -34,7 +34,7 @@ body { background:var(--bg); color:var(--text); font:14px/1.5 var(--font-ui); -w
 button,input,select { font:inherit; }
 h1,h2,.brand { font-family:var(--font-heading); font-weight:650; }
 ::selection { background:var(--accent); color:var(--bg); }
-#search::placeholder { color:var(--muted); opacity:1; }
+.search input::placeholder { color:var(--muted); opacity:1; }
 .folder-path,.file-name,.child-name,.crumb { font-family:var(--font-code); }
 .summary strong,.tile-lines,#repository-stats { font-variant-numeric:tabular-nums; }
 .control,.focus-button,.crumb,.search-result,.child-row { transition:background-color 120ms ease,color 120ms ease,border-color 120ms ease; }
@@ -58,7 +58,7 @@ header { padding:18px 28px; display:flex; align-items:center; justify-content:sp
 .header-actions { display:flex; align-items:center; gap:12px; }
 #theme-toggle { padding:9px 12px; }
 .search { position:relative; width:min(360px,40vw); }
-#search { width:100%; border:1px solid var(--line); border-radius:9px; padding:10px 14px; background:var(--input); color:var(--text); }
+.search input { width:100%; border:1px solid var(--line); border-radius:9px; padding:10px 14px; background:var(--input); color:var(--text); }
 #search-results { position:absolute; top:48px; left:0; right:0; z-index:200; background:var(--panel); border:1px solid var(--line); border-radius:10px; box-shadow:0 12px 36px var(--shadow); max-height:320px; overflow:auto; }
 #search-results:empty { display:none; }
 .search-result { color:var(--text); display:block; width:100%; text-align:left; padding:10px 14px; border:0; background:var(--panel); overflow-wrap:anywhere; }
@@ -164,14 +164,51 @@ summary:focus-visible,textarea:focus-visible { outline:3px solid var(--accent); 
 .regeneration-panel { order:4; flex:1 0 100%; min-width:0; padding-top:10px; border-top:1px solid var(--line); font-size:12px; }
 .regeneration-panel p { color:var(--muted); }
 .regeneration-panel textarea { width:100%; min-height:72px; margin:8px 0; }
+.view-switch { display:flex; gap:18px; }
+.view-switch button { background:none; border:0; padding:5px 0; font:inherit; color:var(--muted); }
+.view-switch button[aria-pressed=true] { color:var(--text); box-shadow:0 2px var(--accent); }
+.search[hidden] { display:none; }
+.package-filters { flex:1 1 auto; min-width:0; display:flex; justify-content:flex-end; align-items:center; flex-wrap:wrap; gap:8px; }
+.package-filters button { flex:none; display:flex; align-items:center; gap:7px; padding:6px 12px; border-radius:20px; background:var(--input); color:var(--muted); border:1px solid var(--line); font-size:12px; }
+.package-filters button:not(:first-child)::before { content:""; width:8px; height:8px; border-radius:50%; background:hsl(var(--language-hue) 65% var(--language-light)); }
+.package-filters button:hover { color:var(--text); }
+.package-filters button[aria-pressed=true] { background:var(--soft); border-color:var(--accent); color:var(--text); }
+.package-totals { font-variant-numeric:tabular-nums; margin-left:auto; white-space:nowrap; padding-left:20px; border-left:1px solid var(--line); color:var(--muted); text-align:right; }
+#overview { gap:14px 26px; padding:16px 20px; font-size:13px; overflow-wrap:anywhere; }
+#overview .eyebrow { display:block; margin-bottom:5px; }
+#overview > strong { color:var(--accent); font-size:17px; padding:6px 26px 6px 0; border-right:1px solid var(--line); }
+@media(max-width:680px) {
+  #overview { gap:12px 18px; }
+  #overview > strong { flex-basis:100%; padding:0; border:0; }
+  .package-filters { flex-basis:100%; justify-content:flex-start; }
+}
+#diagram { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr)); align-content:start; align-items:start; gap:14px; overflow:auto; height:max(490px,calc(100vh - 290px)); padding:20px; background:radial-gradient(var(--line) .8px,transparent 1px) 0 0/16px 16px var(--map); }
+.package { border-radius:11px; background:color-mix(in srgb,var(--ink) 14%,var(--panel)); border:1px solid color-mix(in srgb,var(--ink) 48%,var(--line)); }
+.package:hover,.package:focus-within { border-color:var(--ink); }
+.package.active { outline:2px solid var(--selection); outline-offset:2px; box-shadow:0 4px 22px var(--shadow); }
+.package button { display:block; width:100%; color:inherit; border:0; background:none; padding:15px; text-align:left; overflow-wrap:anywhere; font:600 14px var(--font-code); }
+.package small { display:flex; align-items:center; gap:7px; font:12px var(--font-ui); color:var(--muted); margin-bottom:9px; }
+.file-mosaic { display:grid; grid-template-columns:repeat(12,5px); gap:2px; flex:none; }
+.file-mosaic > span { height:5px; background:var(--ink); border-radius:1px; }
+.package [aria-expanded] small::after { margin-left:auto; content:"+"; font:16px/12px var(--font-code); color:var(--text); }
+.package [aria-expanded=true] small::after { content:"−"; }
+.package-files { padding:0 15px 10px; }
+.package-files h3 { margin:8px 0 4px; }
+.topology-file { display:flex; justify-content:space-between; gap:8px; padding:6px 0; font:12px var(--font-code); overflow-wrap:anywhere; }
+.topology-file span { color:var(--muted); flex-shrink:0; }
+#inspection { overflow:auto; overflow-wrap:anywhere; padding:22px; border-left:1px solid var(--line); max-height:max(490px,calc(100vh - 290px)); }
+#inspection h2 { margin:7px 0; }
+#inspection h3 { margin:24px 0 8px; }
+#inspection .topology-file { border-bottom:1px solid var(--line); }
 </style>
 </head>
 <body>
 <header>
   <div><div class="brand-line"><a class="brand" href="https://pvrlabs.xyz/aibadger" target="_blank" rel="noopener noreferrer">AI Badger</a><div class="feature-name">Codebase Map</div></div><div class="subtitle">A closer look at where your code lives.</div></div>
-  <div class="header-actions"><div class="search"><input id="search" type="search" placeholder="Find a folder…" aria-label="Find a folder" autocomplete="off" aria-controls="search-results"><div id="search-results" aria-label="Matching folders"></div></div><button id="theme-toggle" class="control" type="button" aria-label="Switch to light mode">☀ Light mode</button></div>
+  <div class="header-actions"><div class="search"><input id="search" type="search" placeholder="Find a folder…" aria-label="Find a folder" autocomplete="off" aria-controls="search-results"><div id="search-results" aria-label="Matching folders"></div></div><div class="search" id="package-box" hidden><input id="package-search" type="search" placeholder="Find a package…" aria-label="Find a package" autocomplete="off" aria-controls="diagram"></div><button id="theme-toggle" class="control" type="button" aria-label="Switch to light mode">☀ Light mode</button></div>
 </header>
 <div class="workspace">
+  <div id="map-panel">
   <div class="toolbar">
     <button id="up" class="control" title="Go to parent folder">↑ Up</button>
     <button id="reset" class="control" title="Return to the repository root">Repository</button>
@@ -185,6 +222,15 @@ summary:focus-visible,textarea:focus-visible { outline:3px solid var(--accent); 
     <section id="map-wrap"><div id="map" aria-label="Directory treemap"></div><div class="map-caption"><span id="area-caption">Area = nonblank lines, including comments · Color = folder group</span><span>Click to inspect · Double-click to explore folder</span></div></section>
     <aside id="details" aria-label="Folder details"></aside>
   </main>
+  </div>
+  <div id="topology" hidden>
+    <div class="toolbar" id="overview"></div>
+    <main>
+      <section id="diagram" aria-label="Packages"></section>
+      <aside id="inspection" aria-label="Topology details"></aside>
+    </main>
+    <div class="map-caption">Topology file counts are separate from map totals · File lists show selected files only</div>
+  </div>
   <footer class="page-footer"><span class="footer-brand"><a href="https://pvrlabs.xyz/aibadger" target="_blank" rel="noopener noreferrer">AI Badger</a> · Codebase Map</span><span class="footer-links"><span>Generated locally · Nothing uploaded</span><span id="generator-version"></span><a href="https://github.com/PVRLabs/aibadger" target="_blank" rel="noopener noreferrer">Star us on GitHub ↗</a></span></footer>
 </div>
 <div id="tooltip"></div>
@@ -672,6 +718,7 @@ summary:focus-visible,textarea:focus-visible { outline:3px solid var(--accent); 
     crumbs.querySelector('[aria-current="location"]')?.focus({preventScroll:true});
   }
   function render() {
+    if (root.topology && document.getElementById("map-panel").hidden) return;
     hideTooltip();
     map.innerHTML = "";
     visibleTiles.clear();
@@ -733,6 +780,209 @@ summary:focus-visible,textarea:focus-visible { outline:3px solid var(--accent); 
     clearTimeout(resizeTimer);
     resizeTimer = setTimeout(render, 80);
   });
+  function setupTopology(t) {
+    const panel = document.getElementById("topology");
+    const mapPanel = document.getElementById("map-panel");
+    const searchBox = document.querySelector(".search");
+    const title = document.querySelector(".feature-name");
+    const diagram = document.getElementById("diagram");
+    const inspection = document.getElementById("inspection");
+    const overview = document.getElementById("overview");
+    const packageBox = document.getElementById("package-box");
+    const query = document.getElementById("package-search");
+    const cards = [];
+    let language = "";
+    let active;
+
+    function add(parent, tag, text, className = "") {
+      const el = document.createElement(tag);
+      el.className = className;
+      el.textContent = text;
+      parent.appendChild(el);
+      return el;
+    }
+
+    title.classList.add("view-switch");
+    title.textContent = "";
+    const mapButton = add(title, "button", "Codebase Map");
+    const topologyButton = add(title, "button", "Topology");
+    function switchView(showTopology) {
+      mapButton.setAttribute("aria-pressed", String(!showTopology));
+      topologyButton.setAttribute("aria-pressed", String(showTopology));
+      mapPanel.hidden = searchBox.hidden = showTopology;
+      panel.hidden = packageBox.hidden = !showTopology;
+      if (showTopology && !cards.length) {
+        const labels = packageLabels(t.packages);
+        t.packages.forEach((pkg, i) => cards.push(packageCard(pkg, labels[i])));
+        filterPackages();
+      }
+      if (!showTopology && cards.length) render();
+    }
+    mapButton.onclick = () => switchView(false);
+    topologyButton.onclick = () => switchView(true);
+    switchView(false);
+
+    add(overview, "strong", root.name);
+    for (const [field, value] of [
+      ["Languages", t.languages?.join(", ")], ["Primary", t.primary],
+      ["Stack", t.stack?.join(", ")], ["Structure", t.structure]
+    ]) {
+      if (!value) continue;
+      const stat = add(overview, "div", "");
+      add(stat, "span", field, "eyebrow");
+      stat.append(value);
+    }
+
+    // A package may contribute to several modules. Count it once per language.
+    const counts = new Map();
+    for (const pkg of t.packages) {
+      for (const lang of new Set(pkg.origins.map(origin => origin.language))) {
+        if (lang) counts.set(lang, (counts.get(lang) || 0) + 1);
+      }
+    }
+    const languages = (t.languages || []).filter(lang => counts.has(lang))
+      .sort((a, b) => counts.get(b) - counts.get(a)).slice(0, 5);
+    const filters = add(overview, "div", "", "package-filters");
+    filters.setAttribute("role", "group");
+    filters.setAttribute("aria-label", "Filter packages by module language");
+    const buttons = new Map();
+    for (const lang of ["", ...languages]) {
+      const button = add(filters, "button", lang ? lang + " · " + formatNumber(counts.get(lang)) : "All");
+      if (lang) button.style.cssText = languageStyle(lang);
+      button.onclick = () => {
+        language = lang === language ? "" : lang;
+        filterPackages();
+      };
+      buttons.set(lang, button);
+    }
+    const totals = add(overview, "div", "", "package-totals");
+    totals.setAttribute("role", "status");
+    const headline = add(totals, "span", "", "repository-loc");
+    const packageCount = add(headline, "strong", "");
+    const unit = add(headline, "span", "", "loc-unit");
+    const countsLine = add(totals, "span", "", "repository-counts");
+    query.oninput = filterPackages;
+
+    function filterPackages() {
+      const term = query.value.trim().toLowerCase();
+      for (const [lang, button] of buttons) button.setAttribute("aria-pressed", String(lang === language));
+      const modules = new Set();
+      let first, visible = 0, files = 0;
+      for (const entry of cards) {
+        const {card, pkg} = entry;
+        card.hidden = !pkg.path.toLowerCase().includes(term) ||
+          (language !== "" && !pkg.origins.some(origin => origin.language === language));
+        if (card.hidden) continue;
+        first ||= entry;
+        visible++;
+        files += pkg.file_count;
+        for (const origin of pkg.origins) modules.add(origin.module_index);
+      }
+      diagram.scrollTop = 0;
+      packageCount.textContent = formatNumber(visible);
+      unit.textContent = (visible === cards.length ? "" : "of " + formatNumber(cards.length) + " ") +
+        (cards.length === 1 ? "package" : "packages");
+      countsLine.textContent = formatNumber(files) + (files === 1 ? " file" : " files") + " · " +
+        formatNumber(modules.size) + (modules.size === 1 ? " module" : " modules");
+      if (!first) {
+        active?.classList.remove("active");
+        active = null;
+        inspection.replaceChildren();
+        add(inspection, "h2", "No matching packages");
+        add(inspection, "p", "Try another path or clear the filters.");
+      } else if (!active || active.hidden) {
+        first.inspect();
+      }
+    }
+
+    // Keep short names intact. For long names, add parent segments only on collision.
+    function packageLabels(packages) {
+      const entries = packages.map(pkg => {
+        const name = pkg.path;
+        const separator = "/";
+        const parts = name.split(separator);
+        const start = name.length > 24 ? parts.length - 1 : 0;
+        return {parts, separator, start, label:parts.slice(start).join(separator)};
+      });
+      let changed;
+      do {
+        const seen = new Set(), duplicates = new Set();
+        for (const {label} of entries) {
+          if (seen.has(label)) duplicates.add(label);
+          seen.add(label);
+        }
+        changed = false;
+        for (const entry of entries) {
+          if (!entry.start || !duplicates.has(entry.label)) continue;
+          entry.label = entry.parts.slice(--entry.start).join(entry.separator);
+          changed = true;
+        }
+      } while (changed);
+      return entries.map(entry => entry.label);
+    }
+
+    function fileList(parent, pkg) {
+      for (const [heading, files] of [["Top files", pkg.top_files], ["Auxiliary files", pkg.aux_files]]) {
+        if (!files?.length) continue;
+        add(parent, "h3", heading, "eyebrow");
+        for (const file of files) {
+          const row = add(parent, "div", file.name || file.path, "topology-file");
+          row.title = file.path || file.name;
+          const size = file.size < 1024 ? file.size + "B" : Math.floor(file.size / 1024) + "KB";
+          add(row, "span", size);
+        }
+      }
+    }
+
+    function packageCard(pkg, name) {
+      const count = formatNumber(pkg.file_count) + (pkg.file_count === 1 ? " file" : " files");
+      const card = add(diagram, "div", "", "package");
+      card.style.setProperty("--ink", "hsl(" + hueFor(pkg.path.split("/")[0]) + " 55% 55%)");
+      const label = add(card, "button", "");
+      const summary = add(label, "small", "");
+      const mosaic = add(summary, "span", "", "file-mosaic");
+      mosaic.setAttribute("aria-hidden", "true");
+      for (let i = 0; i < Math.min(pkg.file_count, 24); i++) {
+        add(mosaic, "span", "");
+      }
+      summary.append(count);
+      label.append(name);
+      label.title = pkg.path;
+      const hasFiles = pkg.top_files?.length || pkg.aux_files?.length;
+      let files;
+      if (hasFiles) label.setAttribute("aria-expanded", "false");
+
+      function inspect() {
+        active?.classList.remove("active");
+        active = card;
+        card.classList.add("active");
+        inspection.replaceChildren();
+        add(inspection, "div", "Package · " + count, "eyebrow");
+        add(inspection, "h2", name);
+        add(inspection, "div", pkg.path, "folder-path");
+        for (const origin of pkg.origins) {
+          add(inspection, "h3", "Module", "eyebrow");
+          add(inspection, "div", [origin.module, origin.language].filter(Boolean).join(" · "));
+          add(inspection, "h3", "Source root", "eyebrow");
+          add(inspection, "div", [origin.root, origin.role].filter(Boolean).join(" · "), "folder-path");
+        }
+        fileList(inspection, pkg);
+      }
+      label.onclick = () => {
+        inspect();
+        if (!hasFiles) return;
+        if (!files) {
+          files = add(card, "div", "", "package-files");
+          fileList(files, pkg);
+        } else {
+          files.hidden = !files.hidden;
+        }
+        label.setAttribute("aria-expanded", String(!files.hidden));
+      };
+      return {card, pkg, inspect};
+    }
+  }
+  if (root.topology) setupTopology(root.topology);
   render();
 })();
 </script>

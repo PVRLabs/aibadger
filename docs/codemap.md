@@ -5,6 +5,14 @@ for a question or change. Generate one portable HTML report, then open it direct
 from disk. No Git repository, provider configuration, server, or frontend runtime
 is required.
 
+Open **Topology** when available to see the project's languages, primary
+language, stack and structure. Search by full or partial package path and
+filter by module language. Select a package card to inspect its modules
+and source roots. Cards with a **+** expand to show selected files and sizes.
+Topology uses a separate scanner, so its counts can differ from the map.
+Badger omits the tab when you use `--exclude`, when topology data exceeds
+512 KiB, or when adding it would exceed the HTML report size limit.
+
 [Try the live demo](https://pvrlabs.xyz/aibadger/codemap/) to explore a captured
 map of the public AI Badger repository.
 

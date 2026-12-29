@@ -44,7 +44,7 @@ func (d *GenericDetector) collectSupplementalHTML(root string, ownership semanti
 		maxTotal = defaults.MaxTotalScanFiles
 	}
 	err := walkDiscoveryDir(root, func(path string, entry os.DirEntry, err error) error {
-		if err != nil {
+		if err != nil || path == d.reportPath {
 			return nil
 		}
 		rel := relativePath(root, path)

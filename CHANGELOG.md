@@ -4,6 +4,13 @@ Notable user-facing changes to Badger are documented here.
 
 ## Unreleased
 
+## [v0.9.4] - 2026-12-30
+
+### Codebase Map
+
+- Added a Topology tab to standalone reports, with searchable package cards,
+  language filters, file summaries, and project metadata.
+
 ## [v0.9.3] - 2026-12-23
 
 - Added positional commit and cumulative range selection for reviews in the CLI
